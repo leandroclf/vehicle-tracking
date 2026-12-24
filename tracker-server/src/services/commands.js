@@ -45,7 +45,8 @@ const ENCODERS = {
   teltonika: (text) => encodeTeltonikaCommand(text),
   concox: (text, id) => encodeConcoxCommand(text, id & 0xffff, id),
 };
-const DEVICE_ERROR = /^\W*(error|fail|invalid|unknown)/i;
+// O texto varia por firmware: qualquer indício de recusa impede marcar o comando como executado.
+const DEVICE_ERROR = /error|fail|invalid|unknown|denied|refused|unsupported|illegal|wrong|\bnot\b|cannot/i;
 
 class CommandDispatcher {
   constructor({ db, findConnection, logger }, options = {}) {
@@ -82,14 +83,14 @@ class CommandDispatcher {
   }
 
   /** Cortar o motor em movimento causa acidente: na dúvida sobre a velocidade, recusa. */
-  refusal({ type, parameters, speed, ignition, position_age_ms: age }) {
+  refusal({ type, parameters, speed, speed_age_ms: age }) {
     if (!ENGINE_CUT.has(type) && !parameters?.metadata?.raw_command) return null;
-    if (age === null) return 'Bloqueio recusado: velocidade atual desconhecida';
+    if (age === null || speed === null || !Number.isFinite(Number(speed))) return 'Bloqueio recusado: velocidade atual desconhecida';
     if (Number(speed) > this.blockMaxSpeedKmh) {
       return `Bloqueio recusado: veículo a ${Math.round(speed)} km/h (máximo ${this.blockMaxSpeedKmh} km/h)`;
     }
-    if (ignition !== false && Number(age) > this.maxPositionAgeMs) {
-      return 'Bloqueio recusado: última posição desatualizada com ignição ligada';
+    if (Number(age) > this.maxPositionAgeMs) {
+      return 'Bloqueio recusado: última posição desatualizada';
     }
     return null;
   }
@@ -136,8 +137,8 @@ class CommandDispatcher {
       // DISTINCT ON garante um comando em voo por veículo, em ordem de criação.
       const { rows } = await this.db.query(
         `SELECT * FROM (
-           SELECT DISTINCT ON (c.vehicle_id) c.id, c.type, c.parameters, v.device_imei, s.speed, s.ignition,
-                  EXTRACT(EPOCH FROM (NOW() AT TIME ZONE 'UTC') - (s.attributes->>'cursor')::timestamptz AT TIME ZONE 'UTC')::float8 * 1000 AS position_age_ms
+           SELECT DISTINCT ON (c.vehicle_id) c.id, c.type, c.parameters, v.device_imei, s.speed,
+                  EXTRACT(EPOCH FROM (NOW() AT TIME ZONE 'UTC') - (s.attributes->>'speed_known_at')::timestamptz AT TIME ZONE 'UTC')::float8 * 1000 AS speed_age_ms
            FROM commands c JOIN vehicles v ON v.id = c.vehicle_id
            LEFT JOIN vehicle_status s ON s.vehicle_id = c.vehicle_id
            WHERE c.status = 'sent_to_device' ORDER BY c.vehicle_id, c.id

@@ -119,11 +119,39 @@ test('telemetria em PostgreSQL', { skip: !url && 'TEST_DATABASE_URL não definid
     assert.equal(status.ignition, true);
   });
 
+  await t.test('passos curtos somam distância e alerta guarda a hora do registro', async () => {
+    const f = await fixture();
+    for (let second = 0; second <= 60; second++) {
+      await f.send(second / 60, { ignition: true, speed: second === 60 ? 130 : 30, latitude: POINT.lat + second * 0.000075 });
+    }
+    const [trip] = await f.trips();
+    assert.ok(trip.distance > 0.48 && trip.distance < 0.52, String(trip.distance));
+    const { rows: [alert] } = await db.query(
+      "SELECT to_char(created_at, 'YYYY-MM-DD HH24:MI:SS') AS at FROM alerts WHERE vehicle_id = $1", [f.vehicleId]
+    );
+    assert.equal(alert.at, '2026-01-10 12:01:00');
+  });
+
+  await t.test('geocerca criada em volta de um veículo parado não gera entrada', async () => {
+    const f = await fixture();
+    await f.send(0);
+    const { rows: [geofence] } = await db.query(
+      `INSERT INTO geofences (user_id, name, type, coordinates, radius, is_active)
+       VALUES ($1, 'Nova', 'circle', $2, 500, true) RETURNING id`,
+      [userId, JSON.stringify({ center: POINT })]
+    );
+    await f.send(1);
+    assert.equal(await f.count('events', 'geofence_enter'), 0);
+    await f.send(2, { latitude: POINT.lat + 0.02 });
+    assert.equal(await f.count('events', 'geofence_exit'), 1);
+    await db.query('DELETE FROM geofences WHERE id = $1', [geofence.id]);
+  });
+
   await t.test('falha no lote desfaz tudo', async () => {
     const f = await fixture();
     const valid = { timestamp: new Date(START).toISOString(), latitude: 1, longitude: 1, speed: 0, ioEvents: {} };
     f.clock.now = START + MINUTE;
-    await assert.rejects(f.service.ingest(f.imei, [valid, { ...valid, timestamp: new Date(START + 1000).toISOString(), speed: 'x' }]));
+    await assert.rejects(f.service.ingest(f.imei, [valid, { ...valid, timestamp: new Date(START + 1000).toISOString(), altitude: 'x' }]));
     assert.equal(await f.count('events', 'location_update'), 0);
   });
 
@@ -176,8 +204,31 @@ test('telemetria em PostgreSQL', { skip: !url && 'TEST_DATABASE_URL não definid
     assert.equal((await read(first)).status, 'executed');
     assert.equal((await read(second)).status, 'sent_to_device');
     await create().tick();
-    await create().handleDeviceResponse(f.imei, { content: 'ERROR' });
+    await create().handleDeviceResponse(f.imei, { content: 'Command cannot be executed: speed over limit' });
     assert.equal((await read(second)).status, 'failed');
+
+    const refused = async (label) => {
+      const id = await enqueue('block_engine');
+      await create().tick();
+      assert.match((await read(id)).error_message || '', /Bloqueio recusado/, label);
+      assert.equal(sent.length, 2, label);
+    };
+    const at = (offsetMs, fields) => f.service.ingest(f.imei, [{
+      timestamp: new Date(Date.now() + offsetMs).toISOString(), latitude: 1, longitude: 1, speed: 0, ioEvents: {}, ...fields,
+    }]);
+    await at(1000, { fixValid: false });
+    await refused('registro mais recente sem GPS');
+    await at(2000, { speed: NaN });
+    await refused('velocidade inválida');
+    await at(5 * MINUTE, {});
+    await at(3000, { speed: 90 });
+    await refused('data futura congela a velocidade');
+    await db.query(
+      `UPDATE vehicle_status SET speed = 0, ignition = false,
+              attributes = attributes || jsonb_build_object('speed_known_at', $2::text, 'cursor', $2::text) WHERE vehicle_id = $1`,
+      [f.vehicleId, new Date(Date.now() - 60 * MINUTE).toISOString()]
+    );
+    await refused('ignição desligada com posição antiga');
 
     const raw = await enqueue('request_location', { raw_command: 'cpureset' });
     await create().tick();

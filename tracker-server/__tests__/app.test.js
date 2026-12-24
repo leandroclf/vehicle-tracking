@@ -59,11 +59,14 @@ test('falha de gravação encerra a conexão sem ACK', async (t) => {
 
 test('IMEI não cadastrado e dados sem login são recusados', async (t) => {
   let ingested = 0;
-  const { port } = await start(t, { ingest: async () => { ingested += 1; return {}; } });
+  let lookups = 0;
+  const { port } = await start(t, { isRegistered: async () => { lookups += 1; return false; }, ingest: async () => { ingested += 1; return {}; } });
   const unknown = await connect(t, port);
-  unknown.socket.write(Buffer.concat([hex('000f'), Buffer.from('000000000000000')]));
+  const login = Buffer.concat([hex('000f'), Buffer.from('000000000000000')]);
+  unknown.socket.write(Buffer.concat([login, login]));
   assert.equal(await unknown.read(), '00');
   await unknown.closed;
+  assert.equal(lookups, 1);
   const anonymous = await connect(t, port);
   anonymous.socket.write(AVL);
   await anonymous.closed;

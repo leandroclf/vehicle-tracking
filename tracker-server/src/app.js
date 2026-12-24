@@ -79,7 +79,11 @@ class TrackerApp {
         return true;
       },
       close: () => socket.destroy(),
-      reject: () => (PROTOCOLS[protocol].reject ? socket.end(PROTOCOLS[protocol].reject) : socket.destroy()),
+      reject: () => {
+        connection.closed = true;
+        if (PROTOCOLS[protocol].reject) socket.end(PROTOCOLS[protocol].reject, () => socket.destroy());
+        else socket.destroy();
+      },
     };
     this.sockets.add(socket);
     // O prazo de login é absoluto: enviar bytes soltos não o prorroga.

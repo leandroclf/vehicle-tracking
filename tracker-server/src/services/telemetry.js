@@ -109,7 +109,7 @@ class TelemetryService {
       return false;
     }
     const point = { lat: record.latitude, lng: record.longitude };
-    const hasFix = record.fixValid !== false && Math.abs(point.lat) <= 90 && Math.abs(point.lng) <= 180;
+    const hasFix = record.fixValid !== false && Number.isFinite(record.speed) && Math.abs(point.lat) <= 90 && Math.abs(point.lng) <= 180;
     const late = context.cursor !== null && at <= context.cursor;
 
     let locationId = null;
@@ -117,7 +117,11 @@ class TelemetryService {
       locationId = await this.addEvent(query, context, 'location_update', at, record);
       if (!locationId) return false;
     }
-    if (late) return hasFix;
+    if (late) {
+      // Um cursor no futuro faria a leitura congelada parecer atual.
+      if (context.cursor > this.now()) delete context.attributes.speed_known_at;
+      return hasFix;
+    }
 
     await this.updateSignals(query, context, record, at);
     if (hasFix) {
@@ -134,6 +138,9 @@ class TelemetryService {
         satellites: record.satellites ?? context.state.satellites,
       });
     }
+    // O bloqueio do motor depende desta data: sem GPS válido, a velocidade é desconhecida.
+    if (hasFix) context.attributes.speed_known_at = new Date(Math.min(at, this.now())).toISOString();
+    else delete context.attributes.speed_known_at;
     context.cursor = at;
     context.attributes.cursor = new Date(at).toISOString();
     return true;
@@ -155,12 +162,12 @@ class TelemetryService {
     return rows[0]?.id ?? null;
   }
 
-  async addAlert(query, context, eventId, { type, severity, title, message }) {
+  async addAlert(query, context, eventId, at, { type, severity, title, message }) {
     const { vehicle } = context;
     const { rows: [alert] } = await query(
-      `INSERT INTO alerts (vehicle_id, event_id, type, severity, title, message)
-       VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
-      [vehicle.id, eventId, type, severity, title, message]
+      `INSERT INTO alerts (vehicle_id, event_id, type, severity, title, message, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
+      [vehicle.id, eventId, type, severity, title, message, toSqlTimestamp(at)]
     );
     await publishChange(query, {
       table: 'alerts', operation: 'INSERT', userId: vehicle.user_id,
@@ -195,7 +202,7 @@ class TelemetryService {
       const wasLow = state.battery_level !== null && state.battery_level < limit;
       if (record.batteryLevel < limit && !wasLow) {
         const eventId = await this.addEvent(query, context, 'battery_low', at, record);
-        await this.addAlert(query, context, eventId, {
+        await this.addAlert(query, context, eventId, at, {
           type: 'battery', severity: 'medium', title: 'Bateria baixa',
           message: `${vehicle.name}: bateria do rastreador em ${record.batteryLevel}%`,
         });
@@ -205,7 +212,7 @@ class TelemetryService {
 
     if (record.panic && !state.panic) {
       const eventId = await this.addEvent(query, context, 'panic', at, record);
-      await this.addAlert(query, context, eventId, {
+      await this.addAlert(query, context, eventId, at, {
         type: 'sos', severity: 'critical', title: 'Botão de pânico acionado',
         message: `${vehicle.name}: pedido de socorro`,
       });
@@ -213,7 +220,8 @@ class TelemetryService {
     state.panic = Boolean(record.panic);
     state.odometer = record.odometerKm ?? state.odometer;
     state.fuel_level = record.fuelLevel ?? state.fuel_level;
-    context.attributes.io = { ...context.attributes.io, ...record.ioEvents };
+    const io = Object.entries({ ...context.attributes.io, ...record.ioEvents });
+    context.attributes.io = Object.fromEntries(io.filter(([, value]) => String(value).length <= 64).slice(0, 200));
   }
 
   async updateTrip(query, context, record, point, at) {
@@ -238,6 +246,7 @@ class TelemetryService {
       );
       context.trip = { id: trip.id, distance: 0, max_speed: record.speed, started_at: at };
       delete context.attributes.stopped_at;
+      context.attributes.distance_from = { ...point, at };
       await publishChange(query, {
         table: 'trips', operation: 'INSERT', userId: context.vehicle.user_id,
         data: { id: trip.id, vehicle_id: context.vehicle.id, status: 'active' },
@@ -246,11 +255,17 @@ class TelemetryService {
     }
 
     const { trip } = context;
-    const step = distanceKm({ lat: state.lat, lng: state.lng }, point);
-    const hours = (at - context.cursor) / (60 * MINUTE);
-    const plausible = step / hours <= options.maxPlausibleSpeedKmh;
+    // O passo parte do último ponto somado: trechos curtos se acumulam até contar.
+    const from = context.attributes.distance_from || { lat: state.lat, lng: state.lng, at: context.cursor };
+    const step = distanceKm(from, point);
+    const plausible = step / ((at - from.at) / (60 * MINUTE)) <= options.maxPlausibleSpeedKmh;
     // Com o veículo parado, a oscilação do GPS não conta como deslocamento.
-    if (plausible && (record.speed > 0 || moving) && step >= options.minStepKm) trip.distance += step;
+    if (plausible && (record.speed > 0 || moving) && step >= options.minStepKm) {
+      trip.distance += step;
+      context.attributes.distance_from = { ...point, at };
+    } else {
+      context.attributes.distance_from = from;
+    }
     trip.max_speed = Math.max(trip.max_speed, record.speed);
     trip.end = point;
 
@@ -284,6 +299,7 @@ class TelemetryService {
       data: { id: context.trip.id, vehicle_id: context.vehicle.id, status: 'completed' },
     });
     context.trip = null;
+    delete context.attributes.distance_from;
     delete context.attributes.stopped_at;
   }
 
@@ -291,7 +307,7 @@ class TelemetryService {
     const limit = this.options.speedLimitKmh;
     if (record.speed <= limit || context.state.speed > limit) return;
     const eventId = await this.addEvent(query, context, 'speed_alert', at, record);
-    await this.addAlert(query, context, eventId, {
+    await this.addAlert(query, context, eventId, at, {
       type: 'speed', severity: 'high', title: 'Velocidade excessiva',
       message: `${context.vehicle.name}: ${Math.round(record.speed)} km/h (limite ${limit} km/h)`,
     });
@@ -300,17 +316,21 @@ class TelemetryService {
   async updateGeofences(query, context, record, point, at) {
     const previous = context.state.geofenceIds;
     const current = context.geofences.filter((geofence) => isInsideGeofence(point, geofence)).map((geofence) => geofence.id);
+    const evaluated = context.attributes.geofences_evaluated;
     context.state.geofenceIds = current;
+    context.attributes.geofences_evaluated = context.geofences.map((geofence) => geofence.id);
     if (previous === null) return;
 
     for (const geofence of context.geofences) {
       const inside = current.includes(geofence.id);
       if (inside === previous.includes(geofence.id)) continue;
+      // Geocerca criada ou reativada com o veículo dentro: não houve transição observada.
+      if (inside && evaluated && !evaluated.includes(geofence.id)) continue;
       const eventId = await this.addEvent(
         query, context, inside ? 'geofence_enter' : 'geofence_exit', at, record,
         { geofence_id: geofence.id, geofence_name: geofence.name }
       );
-      await this.addAlert(query, context, eventId, {
+      await this.addAlert(query, context, eventId, at, {
         type: 'geofence', severity: 'medium',
         title: inside ? 'Entrada em geocerca' : 'Saída de geocerca',
         message: `${context.vehicle.name} ${inside ? 'entrou em' : 'saiu de'} ${geofence.name}`,

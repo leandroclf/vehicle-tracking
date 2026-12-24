@@ -17,7 +17,10 @@ function parseTimestamp(value) {
   return Number.isNaN(date.getTime()) ? null : date.toISOString();
 }
 
-const number = (value) => (value === undefined || value === '' ? undefined : Number(value));
+const number = (value) => {
+  const parsed = value ? Number(value) : NaN;
+  return Number.isFinite(parsed) ? parsed : undefined;
+};
 
 /**
  * Os campos antes do bloco GPS variam por relatório e modelo. O bloco é localizado pela
@@ -38,15 +41,16 @@ function readPositions(fields, report) {
     const timestamp = parseTimestamp(fields[i + 2]);
     if (!timestamp) continue;
     const accuracy = number(fields[i - 4]);
+    const speed = number(fields[i - 3]);
     records.push({
       timestamp,
       longitude: Number(fields[i]),
       latitude: Number(fields[i + 1]),
       altitude: number(fields[i - 1]),
       angle: number(fields[i - 2]),
-      speed: number(fields[i - 3]) ?? 0,
+      speed: speed ?? 0,
       accuracy,
-      fixValid: accuracy !== 0,
+      fixValid: accuracy !== 0 && speed !== undefined,
       ignition,
       moving: deviceStatus ? deviceStatus[1] === '2' : undefined,
       batteryLevel: battery >= 0 && battery <= 100 ? battery : undefined,

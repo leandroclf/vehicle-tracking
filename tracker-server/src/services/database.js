@@ -1,9 +1,15 @@
 const { Pool } = require('pg');
 
+/** Em produção a conexão verifica o certificado. DATABASE_SSL=disable vale somente para rede privada. */
+function databaseSsl(env = process.env) {
+  if (env.DATABASE_SSL === 'disable' || env.NODE_ENV !== 'production') return false;
+  return { rejectUnauthorized: true, ca: env.DATABASE_CA_CERT || undefined };
+}
+
 /** Acesso ao PostgreSQL com consultas avulsas e transações. */
 function createDatabase(connectionString, logger) {
   if (!connectionString) throw new Error('DATABASE_URL não configurada');
-  const pool = new Pool({ connectionString, max: 20, idleTimeoutMillis: 30000, connectionTimeoutMillis: 5000 });
+  const pool = new Pool({ connectionString, ssl: databaseSsl(), max: 20, idleTimeoutMillis: 30000, connectionTimeoutMillis: 5000 });
   pool.on('error', (error) => logger.error(`Conexão ociosa com o banco falhou: ${error.message}`));
 
   return {

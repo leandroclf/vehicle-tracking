@@ -43,6 +43,7 @@ async function main() {
     pollIntervalMs: number('COMMANDS_POLL_INTERVAL_MS', 5000),
     timeoutMs: number('COMMANDS_TIMEOUT_MS', 60000),
     blockMaxSpeedKmh: number('COMMANDS_BLOCK_MAX_SPEED_KMH', 20),
+    maxPositionAgeMs: number('COMMANDS_MAX_POSITION_AGE_MS', 2 * 60 * 1000),
     allowRaw: env.COMMANDS_ALLOW_RAW === 'true',
     env,
   });

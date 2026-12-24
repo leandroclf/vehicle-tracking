@@ -114,3 +114,10 @@ test('decoders não lançam exceção com bytes aleatórios', () => {
     }
   }
 });
+
+test('Queclink: velocidade ausente ou inválida não conta como posição válida', () => {
+  for (const speed of ['', 'abc']) {
+    const frame = Buffer.from(QUECLINK_FRI.toString().replace(',4.3,', `,${speed},`));
+    assert.equal(decodeQueclinkData(frame).records[0].fixValid, false);
+  }
+});
