@@ -13,8 +13,6 @@ import { useRealtimeContext } from '@/lib/providers/RealtimeProvider';
 import type { ConnectionState } from '@/lib/realtime-connection-manager';
 import { useOfflineSync } from '@/lib/offline-sync';
 import { Alert } from '../ui/Alert';
-import { Skeleton } from '../ui/skeleton';
-import Layout from '../layout/Layout';
 
 // Status de sincronização
 type SyncStatus = 'online' | 'offline' | 'syncing' | 'loading';
@@ -71,21 +69,7 @@ export default function RealtimeIntegration({ children }: { children: React.Reac
 
   }, [connectionState, realtimeContextError, isSyncing, offlineSyncError]);
   
-  // Renderizar spinner de carregamento
-  // Renderizar spinner de carregamento ou estado de reconexão
-  if (syncStatus === 'loading' && connectionState !== 'CONNECTED') {
-    return (
-      <Layout>
-        <div className="flex items-center justify-center h-screen">
-          <div className="flex flex-col items-center space-y-4">
-            <Skeleton className="h-8 w-8 rounded-full" />
-            <p className="text-gray-600">Conectando ao sistema em tempo real...</p>
-          </div>
-        </div>
-      </Layout>
-    );
-  }
-  
+  // As telas continuam utilizáveis sem o canal de tempo real: os dados vêm da API.
   return (
     <>
       {currentError && syncStatus !== 'online' && (

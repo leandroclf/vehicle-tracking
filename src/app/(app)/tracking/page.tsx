@@ -1,84 +1,46 @@
 'use client';
 
-import { useState } from 'react';
-import { Container } from '@/components/ui/Container';
-import { Breadcrumb } from '@/components/ui/Breadcrumb';
-import { Button } from '@/components/ui/Button';
-import { Card } from '@/components/ui/Card';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/Tabs';
-import { TrackingDashboard } from '@/components/tracking/simple-tracking-dashboard';
+import { BarChart3, Map } from 'lucide-react';
+import { RealTimeUpdater } from '@/components/dashboard/RealTimeUpdater';
 import { SimpleMap } from '@/components/tracking/simple-map';
-import { Map, Activity, BarChart3, Settings } from 'lucide-react';
+import { TrackingDashboard } from '@/components/tracking/simple-tracking-dashboard';
+import { Breadcrumb } from '@/components/ui/Breadcrumb';
+import { Card } from '@/components/ui/Card';
+import { Container } from '@/components/ui/Container';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/Tabs';
+import { VehicleProvider } from '@/lib/vehicles-client';
 
 export default function TrackingPage() {
-  const [activeTab, setActiveTab] = useState('map');
-
   return (
-    <Container className="h-full flex flex-col">
-      <div className="flex justify-between items-center mb-6">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-800 dark:text-gray-100">
-            Rastreamento em Tempo Real
-          </h1>
+    <VehicleProvider>
+      <RealTimeUpdater />
+      <Container className="flex h-full flex-col">
+        <div className="mb-6">
+          <h1 className="text-2xl font-bold text-gray-800 dark:text-gray-100">Rastreamento em Tempo Real</h1>
           <Breadcrumb />
         </div>
-        
-        <div className="flex space-x-2">
-          <Button variant="outline" size="sm">
-            <Settings size={16} className="mr-2" />
-            Configurações
-          </Button>
-        </div>
-      </div>
 
-      <div className="flex-1 overflow-hidden">
-        <Tabs value={activeTab} onValueChange={setActiveTab} className="h-full flex flex-col">
-          <TabsList className="grid w-full grid-cols-3 mb-4">
+        <Tabs defaultValue="map">
+          <TabsList className="mb-4 grid w-full grid-cols-2">
             <TabsTrigger value="map" className="flex items-center">
               <Map size={16} className="mr-2" />
-              Mapa
+              Posições
             </TabsTrigger>
             <TabsTrigger value="dashboard" className="flex items-center">
               <BarChart3 size={16} className="mr-2" />
-              Dashboard
-            </TabsTrigger>
-            <TabsTrigger value="activity" className="flex items-center">
-              <Activity size={16} className="mr-2" />
-              Atividade
+              Painel
             </TabsTrigger>
           </TabsList>
-
-          <div className="flex-1 overflow-hidden">
-            <TabsContent value="map" className="h-full m-0">
-                <Card className="h-full">
-                  <SimpleMap />
-                </Card>
-              </TabsContent>
-
-            <TabsContent value="dashboard" className="h-full m-0">
-              <Card className="h-full">
-                <TrackingDashboard />
-              </Card>
-            </TabsContent>
-
-            <TabsContent value="activity" className="h-full m-0">
-              <Card className="h-full p-6">
-                <div className="flex items-center justify-center h-full">
-                  <div className="text-center">
-                    <Activity className="mx-auto h-12 w-12 text-gray-400 mb-4" />
-                    <h3 className="text-lg font-semibold text-gray-800 dark:text-gray-200 mb-2">
-                      Atividade em Tempo Real
-                    </h3>
-                    <p className="text-gray-600 dark:text-gray-400">
-                      Visualize eventos e atividades dos veículos em tempo real
-                    </p>
-                  </div>
-                </div>
-              </Card>
-            </TabsContent>
-          </div>
+          <TabsContent value="map">
+            <Card>
+              <SimpleMap />
+            </Card>
+          </TabsContent>
+          <TabsContent value="dashboard">
+            <TrackingDashboard />
+          </TabsContent>
         </Tabs>
-      </div>
-    </Container>
+      </Container>
+    </VehicleProvider>
   );
 }
