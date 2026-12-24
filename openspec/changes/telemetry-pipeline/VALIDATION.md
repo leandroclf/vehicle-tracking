@@ -19,7 +19,7 @@ A primeira execução usou um adaptador sobre `psql`; a suíte foi repetida com 
 
 ## Revisão independente
 
-Três rodadas de pré-revisão local por subagentes de leitura, sobre os SHAs `0108dad`, `ef196ee` e `3eba823`. Os achados corrigidos têm teste quando a bancada permite executá-lo.
+Três rodadas de pré-revisão local por subagentes de leitura, sobre os SHAs `0108dad`, `ef196ee` e `3eba823`, e uma quarta sobre `96e79a1`. Os achados corrigidos têm teste quando a bancada permite executá-lo.
 
 ## Execução com dependências reais (2026-12-24)
 
@@ -28,8 +28,9 @@ Três rodadas de pré-revisão local por subagentes de leitura, sobre os SHAs `0
 | `next build` na imagem, `tsc --noEmit` e `eslint . --max-warnings=0` | sem erro |
 | Jest unitário | 18 suítes, 55 testes aprovados |
 | Integração com PostgreSQL 16 (`jest.integration.config.js`) | 2 suítes, 33 testes aprovados |
-| Gateway e tracker (`node --test`), com `pg` e `ws` reais | 7 e 33 testes aprovados |
+| Gateway e tracker (`node --test`), com `pg` e `ws` reais | 7 e 34 testes aprovados |
 
 ## Não executado
 
 - Rastreador físico.
+- Entrega de comando a partir da tela: a fila fica desligada por padrão na stack local.
