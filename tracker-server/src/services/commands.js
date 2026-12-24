@@ -148,7 +148,11 @@ class CommandDispatcher {
            WHERE c.status = 'sent_to_device' ORDER BY c.vehicle_id, c.id
          ) next WHERE NOT COALESCE(parameters ? 'dispatched_at', false) ORDER BY id LIMIT 50`
       );
-      for (const command of rows) await this.dispatch(command);
+      for (const command of rows) {
+        // A reserva é atômica: após uma falha, o comando é reavaliado na próxima leitura da fila.
+        await this.dispatch(command).catch((error) =>
+          this.logger.error(`Falha ao entregar o comando ${command.id}: ${error.message}`));
+      }
     } finally {
       this.running = false;
     }

@@ -237,6 +237,18 @@ test('telemetria em PostgreSQL', { skip: !url && 'TEST_DATABASE_URL não definid
       id: raced, type: 'block_engine', parameters: { metadata: {} }, device_imei: f.imei, speed: 0, speed_age_ms: 0,
     });
     assert.equal(sent.length, 2, 'velocidade mudou antes da entrega');
+    // Telemetria ainda não confirmada: a reserva espera e avalia o valor gravado
+    await db.query('UPDATE vehicle_status SET speed = 0 WHERE vehicle_id = $1', [f.vehicleId]);
+    let pending;
+    await db.transaction(async (query) => {
+      await query('UPDATE vehicle_status SET speed = 90 WHERE vehicle_id = $1', [f.vehicleId]);
+      pending = create().dispatch({
+        id: raced, type: 'block_engine', parameters: { metadata: {} }, device_imei: f.imei, speed: 0, speed_age_ms: 0,
+      });
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    });
+    await pending;
+    assert.equal(sent.length, 2, 'velocidade em gravação durante a entrega');
     await db.query("UPDATE commands SET status = 'cancelled' WHERE id = $1", [raced]);
 
     // A varredura zera a velocidade exibida, que deixa de ser uma medição
