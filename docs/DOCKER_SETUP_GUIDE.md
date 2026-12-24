@@ -33,6 +33,8 @@ O `make` oferece os mesmos comandos.
 
 O primeiro `up` cria `.local/stack.conf` com senhas aleatórias, permissão 600 e fora do Git. Edite o arquivo para trocar portas, limite de velocidade ou a chave do Google Maps. `APP_PORT`, `WS_PORT` e `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` são fixados no build: depois de alterá-los, execute `up` de novo.
 
+Se as sub-redes `10.213.47.0/28` e `10.213.47.16/28` já estiverem em uso, defina `DATA_SUBNET` e `EDGE_SUBNET` no mesmo arquivo.
+
 A senha do banco vale a partir da criação do volume. Apagar `stack.conf` e manter o volume impede a conexão.
 
 ## Primeiro acesso

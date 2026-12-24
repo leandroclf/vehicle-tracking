@@ -125,10 +125,13 @@ services:
       migrate: { condition: service_completed_successfully }
     deploy: { resources: { limits: { memory: 192M } } }
 
+# Faixas pequenas e fixas: o Docker esgota as automáticas em máquinas com muitos projetos.
 networks:
   data:
     internal: true
+    ipam: { config: [{ subnet: '${DATA_SUBNET:-10.213.47.0/28}' }] }
   edge:
+    ipam: { config: [{ subnet: '${EDGE_SUBNET:-10.213.47.16/28}' }] }
 
 volumes:
   postgres-data:
