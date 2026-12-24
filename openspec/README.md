@@ -21,6 +21,12 @@ This repository contains initial capability specs derived from the existing code
   command dispatch behind feature flag, persisted notifications, integration
   test suite + CI, TLS and UI/deps hardening.
 
+- `openspec/ROADMAP.md`: diagnóstico, ordem e itens fora do ciclo atual.
+- `openspec/changes/local-docker-deployment/`
+- `openspec/changes/telemetry-pipeline/`
+- `openspec/changes/realtime-gateway/`
+- `openspec/changes/fleet-operations-completeness/`
+
 ## Notes
 - These are template specs, not implementation plans.
 - They capture observable behavior, known facts, and open questions.
