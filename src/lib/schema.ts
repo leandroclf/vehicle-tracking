@@ -1,4 +1,4 @@
-import { pgTable, serial, uuid, text, timestamp, boolean, real, integer, jsonb, varchar } from 'drizzle-orm/pg-core';
+import { pgTable, serial, uuid, text, timestamp, boolean, real, integer, jsonb, varchar, date } from 'drizzle-orm/pg-core';
 import { relations } from 'drizzle-orm';
 
 // Usuários
@@ -9,6 +9,7 @@ export const users = pgTable('users', {
   name: varchar('name', { length: 100 }).notNull(),
   phone: varchar('phone', { length: 20 }),
   emailVerified: boolean('email_verified').default(false),
+  passwordChangedAt: timestamp('password_changed_at'),
   createdAt: timestamp('created_at').defaultNow(),
   updatedAt: timestamp('updated_at').defaultNow(),
 });
@@ -139,6 +140,7 @@ export const events = pgTable('events', {
   heading: real('heading'),
   attributes: jsonb('attributes'),
   timestamp: timestamp('timestamp').defaultNow(),
+  dedupeKey: text('dedupe_key'),
   createdAt: timestamp('created_at').defaultNow(),
 });
 
@@ -187,6 +189,45 @@ export const commands = pgTable('commands', {
   errorMessage: text('error_message'),
   createdAt: timestamp('created_at').defaultNow(),
   updatedAt: timestamp('updated_at').defaultNow(),
+});
+
+// Motoristas
+export const drivers = pgTable('drivers', {
+  id: serial('id').primaryKey(),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  licenseNumber: text('license_number').notNull(),
+  licenseType: text('license_type'),
+  licenseExpiry: date('license_expiry'),
+  phone: text('phone'),
+  email: text('email'),
+  status: text('status').notNull().default('active'),
+  notes: text('notes'),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+  updatedAt: timestamp('updated_at').notNull().defaultNow(),
+});
+
+// Vínculos motorista-veículo (histórico; ativo quando unassigned_at é nulo)
+export const driverVehicleAssignments = pgTable('driver_vehicle_assignments', {
+  id: serial('id').primaryKey(),
+  driverId: integer('driver_id').notNull().references(() => drivers.id, { onDelete: 'cascade' }),
+  vehicleId: integer('vehicle_id').notNull().references(() => vehicles.id, { onDelete: 'cascade' }),
+  isPrimary: boolean('is_primary').notNull().default(false),
+  startDate: date('start_date').notNull().defaultNow(),
+  endDate: date('end_date'),
+  unassignedAt: timestamp('unassigned_at'),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+});
+
+// Tokens de redefinição de senha (somente o hash SHA-256 é armazenado)
+export const passwordResetTokens = pgTable('password_reset_tokens', {
+  id: serial('id').primaryKey(),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  tokenHash: text('token_hash').notNull().unique(),
+  createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+  expiresAt: timestamp('expires_at').notNull(),
+  usedAt: timestamp('used_at'),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
 });
 
 // Relações
