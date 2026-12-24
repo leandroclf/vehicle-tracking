@@ -82,9 +82,13 @@ class CommandDispatcher {
     return this.env[`${protocol.toUpperCase()}_CMD_${type.toUpperCase()}`] || COMMANDS[protocol]?.[type] || null;
   }
 
+  needsKnownSpeed({ type, parameters }) {
+    return ENGINE_CUT.has(type) || Boolean(parameters?.metadata?.raw_command);
+  }
+
   /** Cortar o motor em movimento causa acidente: na dúvida sobre a velocidade, recusa. */
   refusal({ type, parameters, speed, speed_age_ms: age }) {
-    if (!ENGINE_CUT.has(type) && !parameters?.metadata?.raw_command) return null;
+    if (!this.needsKnownSpeed({ type, parameters })) return null;
     if (age === null || speed === null || !Number.isFinite(Number(speed))) return 'Bloqueio recusado: velocidade atual desconhecida';
     if (Number(speed) > this.blockMaxSpeedKmh) {
       return `Bloqueio recusado: veículo a ${Math.round(speed)} km/h (máximo ${this.blockMaxSpeedKmh} km/h)`;
@@ -168,11 +172,19 @@ class CommandDispatcher {
 
     const expected = /^AT\+(GT[A-Z]{3})/.exec(text)?.[1] ?? null;
     const { rows } = await this.db.query(
-      `UPDATE commands SET updated_at = NOW(), parameters = COALESCE(parameters, '{}'::jsonb) || $2::jsonb
-       WHERE id = $1 AND status = 'sent_to_device' AND NOT COALESCE(parameters ? 'dispatched_at', false) RETURNING id`,
-      [command.id, JSON.stringify({ dispatched_at: new Date().toISOString(), expected_report: expected })]
+      // A velocidade é conferida de novo na reserva: pode ter mudado desde a leitura da fila.
+      `UPDATE commands c SET updated_at = NOW(), parameters = COALESCE(c.parameters, '{}'::jsonb) || $2::jsonb
+       WHERE c.id = $1 AND c.status = 'sent_to_device' AND NOT COALESCE(c.parameters ? 'dispatched_at', false)
+         AND (NOT $3::boolean OR EXISTS (
+           SELECT 1 FROM vehicle_status s WHERE s.vehicle_id = c.vehicle_id AND s.speed <= $4::real
+             AND (s.attributes->>'speed_known_at')::timestamptz >= NOW() - $5::float8 * interval '1 millisecond'))
+       RETURNING c.id`,
+      [
+        command.id, JSON.stringify({ dispatched_at: new Date().toISOString(), expected_report: expected }),
+        this.needsKnownSpeed(command), this.blockMaxSpeedKmh, this.maxPositionAgeMs,
+      ]
     );
-    if (rows.length === 0) return undefined;
+    if (rows.length === 0) return undefined; // já entregue, ou reavaliado na próxima leitura da fila
     if (!connection.send(ENCODERS[connection.protocol](text, command.id))) {
       return this.finish(command.id, 'failed', { message: 'Conexão encerrada antes do envio' });
     }

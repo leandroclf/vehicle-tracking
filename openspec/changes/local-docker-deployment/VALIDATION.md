@@ -14,7 +14,7 @@ Data: 2026-12-24
 
 ## Revisão independente
 
-Pré-revisão local por subagentes de leitura sobre o SHA `0108dad95a521456e1e7c8f828c414c9c3acf24f`. Os achados corrigidos têm teste quando a bancada permite executá-lo.
+Duas rodadas de pré-revisão local por subagentes de leitura, sobre os SHAs `0108dad` e `ef196ee`. Os achados corrigidos têm teste quando a bancada permite executá-lo.
 
 ## Não executado
 

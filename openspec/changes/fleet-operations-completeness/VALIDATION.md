@@ -14,11 +14,11 @@ As rotas foram empacotadas com substitutos de `next/server`, da autenticação e
 
 Implementado e sem execução: rotas que usam Drizzle (`vehicles/commands`, `monitoring/events`, `login`, `update-password`), exportação XLSX, contagem no Redis real e telas. `tests/integration/operations.integration.test.ts` cobre as rotas e depende da instalação dos pacotes.
 
-Corrigido após a revisão e sem execução: tela `/commands`, confirmação de comando, papel de administrador na sessão, histórico de rota paginado e rótulos em UTC.
+Corrigido após a revisão e sem execução: tela `/commands`, confirmação de comando, papel de administrador na sessão, histórico de rota paginado, rótulos em UTC, papel na lista de usuários e troca de senha concorrente.
 
 ## Revisão independente
 
-Pré-revisão local por subagentes de leitura sobre o SHA `0108dad95a521456e1e7c8f828c414c9c3acf24f`. Os achados corrigidos têm teste quando a bancada permite executá-lo.
+Duas rodadas de pré-revisão local por subagentes de leitura, sobre os SHAs `0108dad` e `ef196ee`. As correções da segunda rodada não passaram por uma terceira. Os achados corrigidos têm teste quando a bancada permite executá-lo.
 
 ## Não executado
 

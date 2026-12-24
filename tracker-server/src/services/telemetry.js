@@ -384,6 +384,7 @@ class TelemetryService {
         if (!context || (context.attributes.last_seen_at || '') >= cutoff) return;
         if (context.trip) await this.finishTrip(query, context, context.cursor ?? context.trip.started_at);
         Object.assign(context.state, { speed: 0, is_moving: false });
+        delete context.attributes.speed_known_at;
         await query(
           "UPDATE vehicle_status SET status = 'offline', speed = 0, is_moving = false, attributes = $2 WHERE vehicle_id = $1",
           [context.vehicle.id, JSON.stringify(context.attributes)]

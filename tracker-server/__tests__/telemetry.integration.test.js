@@ -230,6 +230,21 @@ test('telemetria em PostgreSQL', { skip: !url && 'TEST_DATABASE_URL não definid
     );
     await refused('ignição desligada com posição antiga');
 
+    // Posição que acelera entre a leitura da fila e a entrega
+    await at(5 * MINUTE + 1000, { speed: 60 });
+    const raced = await enqueue('block_engine');
+    await create().dispatch({
+      id: raced, type: 'block_engine', parameters: { metadata: {} }, device_imei: f.imei, speed: 0, speed_age_ms: 0,
+    });
+    assert.equal(sent.length, 2, 'velocidade mudou antes da entrega');
+    await db.query("UPDATE commands SET status = 'cancelled' WHERE id = $1", [raced]);
+
+    // A varredura zera a velocidade exibida, que deixa de ser uma medição
+    f.clock.now = Date.now() + 20 * MINUTE;
+    await f.service.sweepOffline();
+    assert.equal((await f.status()).attributes.speed_known_at, undefined);
+    await refused('velocidade zerada pela varredura');
+
     const raw = await enqueue('request_location', { raw_command: 'cpureset' });
     await create().tick();
     assert.equal((await read(raw)).status, 'failed');
