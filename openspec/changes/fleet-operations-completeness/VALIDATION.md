@@ -17,9 +17,13 @@ Implementado e sem execução: rotas que usam Drizzle (`vehicles/commands`, `mon
 
 Corrigido após a revisão e sem execução: tela `/commands`, confirmação de comando, papel de administrador na sessão, histórico de rota paginado, rótulos em UTC, papel na lista de usuários e troca de senha concorrente.
 
+## Limitação conhecida
+
+A data de emissão do token tem precisão de segundos. Um login com a senha antiga concluído no mesmo segundo da troca continua válido até expirar. Fechar essa janela exige incluir a versão da senha no token.
+
 ## Revisão independente
 
-Duas rodadas de pré-revisão local por subagentes de leitura, sobre os SHAs `0108dad` e `ef196ee`. Os achados corrigidos têm teste quando a bancada permite executá-lo.
+Três rodadas de pré-revisão local por subagentes de leitura, sobre os SHAs `0108dad`, `ef196ee` e `3eba823`. Os achados corrigidos têm teste quando a bancada permite executá-lo.
 
 ## Não executado
 

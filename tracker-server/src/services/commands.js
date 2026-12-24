@@ -173,11 +173,13 @@ class CommandDispatcher {
     const expected = /^AT\+(GT[A-Z]{3})/.exec(text)?.[1] ?? null;
     const { rows } = await this.db.query(
       // A velocidade é conferida de novo na reserva: pode ter mudado desde a leitura da fila.
+      // FOR SHARE espera uma telemetria em gravação e avalia o valor confirmado.
       `UPDATE commands c SET updated_at = NOW(), parameters = COALESCE(c.parameters, '{}'::jsonb) || $2::jsonb
        WHERE c.id = $1 AND c.status = 'sent_to_device' AND NOT COALESCE(c.parameters ? 'dispatched_at', false)
          AND (NOT $3::boolean OR EXISTS (
            SELECT 1 FROM vehicle_status s WHERE s.vehicle_id = c.vehicle_id AND s.speed <= $4::real
-             AND (s.attributes->>'speed_known_at')::timestamptz >= NOW() - $5::float8 * interval '1 millisecond'))
+             AND (s.attributes->>'speed_known_at')::timestamptz >= NOW() - $5::float8 * interval '1 millisecond'
+           FOR SHARE))
        RETURNING c.id`,
       [
         command.id, JSON.stringify({ dispatched_at: new Date().toISOString(), expected_report: expected }),

@@ -19,7 +19,7 @@ Na integração, o módulo `pg` foi substituído por um adaptador sobre `psql`, 
 
 ## Revisão independente
 
-Duas rodadas de pré-revisão local por subagentes de leitura, sobre os SHAs `0108dad` e `ef196ee`. Os achados corrigidos têm teste quando a bancada permite executá-lo.
+Três rodadas de pré-revisão local por subagentes de leitura, sobre os SHAs `0108dad`, `ef196ee` e `3eba823`. Os achados corrigidos têm teste quando a bancada permite executá-lo.
 
 ## Não executado
 
