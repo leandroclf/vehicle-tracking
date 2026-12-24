@@ -2,13 +2,10 @@
 const { createServer } = require('http');
 const { parse } = require('url');
 const next = require('next');
-// WebSocket será inicializado separadamente via Docker
-console.log('ℹ️ WebSocket será gerenciado via Docker na porta 3001');
 
 const dev = process.env.NODE_ENV !== 'production';
 const hostname = 'localhost';
 const port = parseInt(process.env.PORT, 10) || 3000;
-const wsPort = parseInt(process.env.WS_PORT, 10) || 3001;
 
 // Preparar aplicação Next.js
 const app = next({ dev, hostname, port });
@@ -26,9 +23,6 @@ app.prepare().then(() => {
       res.end('Erro interno do servidor');
     }
   });
-
-  // WebSocket será gerenciado via Docker
-  console.log(`ℹ️ WebSocket configurado para porta ${wsPort} (gerenciado via Docker)`);
 
   // Iniciar servidor HTTP
   server.listen(port, (err) => {

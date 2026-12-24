@@ -13,6 +13,9 @@ package-lock.json
 
 .env.production.local
 
+# Configuração da stack local
+.local/
+
 # Logs
 logs
 *.log

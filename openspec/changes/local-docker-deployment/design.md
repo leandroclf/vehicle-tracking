@@ -7,6 +7,9 @@
 4. **Configuração local.** `scripts/local-stack.sh` gera `.local/stack.conf` com permissão 600. O nome evita o padrão `.env*`, reservado a credenciais.
 5. **Variáveis `NEXT_PUBLIC_*`.** São fixadas no build; o compose as repassa como `args`. Nenhum segredo entra como `arg`.
 
+6. **Arquivos antigos.** `docker-compose.yml`, `dev.sh`, `dev.bat`, `docker-setup.*` e `init-db.js` foram removidos: apontavam para arquivos inexistentes, não iniciavam ou apagavam recursos de outros projetos com `docker system prune`. `docker-compose.dev.yml` passa a oferecer somente PostgreSQL 16 e Redis, em volume novo; o volume antigo não é tocado.
+7. **Isolamento.** Banco e Redis ficam em rede interna sem porta publicada; os demais contêineres usam sistema de arquivos somente leitura e nenhuma capability.
+
 ## Alternativas descartadas
 - Corrigir a ordem do initdb: manteria dois caminhos de migração.
 - Aplicar migrações no início da aplicação: réplicas disputariam a execução.

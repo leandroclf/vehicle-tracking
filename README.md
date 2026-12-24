@@ -4,57 +4,27 @@ Produto de propriedade da LF Soluções.
 
 ## 📋 Status do Projeto
 
-**Versão:** 2.0  
-**Status:** MVP 85% Implementado  
-**Última Atualização:** Janeiro 2025
-
-### 🎯 Situação Real do Desenvolvimento
-
-- ✅ **Infraestrutura Base** (100%) - Next.js 14, Supabase, TypeScript
-- ✅ **API Health Check** (100%) - Endpoint de saúde implementado
-- ✅ **Dashboard Analytics** (90%) - Componentes completos, métricas, filtros, exportação
-- ✅ **Autenticação** (85%) - Login, registro, autenticação social, middleware
-- ✅ **Sistema de Rastreamento** (80%) - Mapas tempo real, GPS, geocercas, eventos
-- 🔄 **Clean Architecture** (40%) - Estrutura modular implementada
+Os recursos implementados, as limitações e a ordem de evolução estão em [openspec/ROADMAP.md](./openspec/ROADMAP.md). O que foi verificado em cada mudança está no `VALIDATION.md` do respectivo change.
 
 ## 📚 Documentação
 
-- [Estrutura do Projeto](./docs/ESTRUTURA_PROJETO.md) - Arquitetura e organização
-- [Roadmap Realista](./docs/ROADMAP_REALISTA.md) - Plano de execução
-- [Checklist de Deploy](./docs/CHECKLIST_DEPLOY_PRODUCAO.md) - Deploy em produção
-- [Guia de Configuração Docker](./docs/DOCKER_SETUP_GUIDE.md) - Setup local
+- [Stack local em Docker](./docs/DOCKER_SETUP_GUIDE.md)
+- [Roadmap e especificações](./openspec/README.md)
+- [Servidor de rastreamento](./tracker-server/README.md)
+- [Implantação em staging](./docs/STAGING-G7-DEPLOYMENT.md)
 
-## ✅ Funcionalidades Implementadas
+## ✅ Funcionalidades
 
-### 🔐 **Sistema de Autenticação Completo**
-- **Login/Registro**: Interface moderna com validação
-- **Autenticação Social**: Google, Facebook, Apple integrados
-- **Middleware de Proteção**: Rotas protegidas e verificação de sessão
-- **Recuperação de Senha**: Fluxo completo implementado
+- **Contas:** registro, login com limite de tentativas, papéis e redefinição de senha por link gerado pelo administrador.
+- **Rastreamento:** recepção TCP de Teltonika, Queclink e Concox, viagens, eventos, geocercas e alertas.
+- **Tempo real:** gateway WebSocket autenticado que entrega a cada usuário somente os próprios dados.
+- **Operação:** veículos, motoristas e vínculos, comandos remotos com confirmação, relatórios e exportação em CSV, JSON e XLSX.
 
-### 📊 **Dashboard Analytics Avançado**
-- **Métricas da Frota**: Veículos ativos, utilização, performance
-- **Gráficos Interativos**: Charts de uso, tendências, comparativos
-- **Métricas de Segurança**: Score de risco, violações, alertas
-- **Sistema de Filtros**: Filtros avançados por período, veículo, região
-- **Exportação de Dados**: PDF, Excel, CSV, JSON
-
-### 📍 **Sistema de Rastreamento em Tempo Real**
-- **Mapas Interativos**: Google Maps com marcadores dinâmicos
-- **Rastreamento GPS**: Posições em tempo real com histórico
-- **Geocercas**: Criação e monitoramento de áreas
-- **Eventos e Alertas**: Detecção automática de violações
-- **Dashboard de Controle**: Interface completa de monitoramento
-
-### 🏗️ **Infraestrutura Robusta**
-- **Next.js 14**: App Router, Server Components, TypeScript
-- **Supabase**: Banco de dados, autenticação, real-time
-- **Componentes UI**: Sistema de design consistente
-- **API Health Check**: Monitoramento de saúde do sistema
+Login social, SMS, e-mail e autenticação em dois fatores não estão disponíveis.
 
 ## 🏗️ Arquitetura Atual
 
-Consulte os diretórios `src/app`, `src/lib`, `src/components`, `drizzle`, `migrations`, `tracker-server` e `docker-compose*.yml` para a arquitetura executável atual.
+Consulte os diretórios `src/app`, `src/lib`, `src/components`, `drizzle`, `migrations`, `realtime`, `tracker-server` e `compose.local.yml` para a arquitetura executável atual.
 
 ## Operação e prontidão de produção
 
@@ -78,7 +48,7 @@ Configure as variáveis abaixo fora do repositório, por arquivo `.env` local n�
 | `DATABASE_URL` | Sim | Conexão PostgreSQL usada pela aplicação e migrações. |
 | `JWT_SECRET` | Sim em produção | Segredo JWT com pelo menos 32 caracteres. Valores de demonstração são bloqueados em produção. |
 | `JWT_EXPIRES_IN` | Não | Expiração de JWT; padrão `7d`. |
-| `REDIS_URL` | Sim para realtime/cache | Redis usado por health checks, cache e pub/sub. |
+| `REDIS_URL` | Recomendado | Redis usado por health checks e limite de login. |
 | `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` | Sim para mapas | Chave pública do Google Maps. |
 | `NEXT_PUBLIC_WS_URL` | Sim para realtime web | URL WebSocket exposta ao cliente. |
 | `NEXT_PUBLIC_APP_URL` | Recomendado | URL pública da aplicação. |

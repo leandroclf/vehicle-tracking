@@ -1,0 +1,20 @@
+# Validação: Completude das operações de frota
+
+Data: 2026-12-24
+
+| Verificação | Resultado |
+|---|---|
+| Rotas de motoristas, vínculos, eventos, viagens, geocerca, exportação CSV e JSON, link e redefinição de senha, painel e MFA contra PostgreSQL 16, com isolamento entre usuários | aprovado |
+| Uso simultâneo do mesmo token de redefinição: uma resposta 200 e uma 400 | aprovado |
+| Limite de login em memória e com Redis sem resposta | aprovado |
+| Consultas de analytics no PostgreSQL 16 | sem erro; limites das faixas conferidos |
+| Sintaxe dos arquivos TypeScript alterados (esbuild) | sem erro |
+
+As rotas foram empacotadas com substitutos de `next/server`, da autenticação e de `pg`.
+
+Implementado e sem execução: rotas que usam Drizzle (`vehicles/commands`, `monitoring/events`, `login`, `update-password`), exportação XLSX, contagem no Redis real e telas. `tests/integration/operations.integration.test.ts` cobre as rotas e depende da instalação dos pacotes.
+
+## Não executado
+
+- `pnpm install`, `typecheck`, `lint`, `jest` e `next build`: o acesso a `registry.npmjs.org` foi negado nesta sessão e o host não tem `node_modules`.
+- Navegador real e rastreador físico.
