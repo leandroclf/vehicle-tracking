@@ -10,7 +10,7 @@ Data: 2026-12-24
 | Recusa de bloqueio: registro sem GPS, velocidade inválida, data futura, ignição desligada com posição antiga, velocidade alterada antes da entrega e velocidade zerada pela varredura | aprovado |
 | Distância com passos menores que 10 m e hora do alerta de registro atrasado | aprovado |
 
-Na integração, o módulo `pg` foi substituído por um adaptador sobre `psql`, porque o pacote não podia ser instalado. O SQL executado é o do serviço.
+A primeira execução usou um adaptador sobre `psql`; a suíte foi repetida com o pacote `pg` real.
 
 ## Pendente
 
@@ -21,7 +21,15 @@ Na integração, o módulo `pg` foi substituído por um adaptador sobre `psql`, 
 
 Três rodadas de pré-revisão local por subagentes de leitura, sobre os SHAs `0108dad`, `ef196ee` e `3eba823`. Os achados corrigidos têm teste quando a bancada permite executá-lo.
 
+## Execução com dependências reais (2026-12-24)
+
+| Verificação | Resultado |
+|---|---|
+| `next build` na imagem, `tsc --noEmit` e `eslint . --max-warnings=0` | sem erro |
+| Jest unitário | 18 suítes, 55 testes aprovados |
+| Integração com PostgreSQL 16 (`jest.integration.config.js`) | 2 suítes, 33 testes aprovados |
+| Gateway e tracker (`node --test`), com `pg` e `ws` reais | 7 e 33 testes aprovados |
+
 ## Não executado
 
-- `pnpm install`, `typecheck`, `lint`, `jest` e `next build`: o acesso a `registry.npmjs.org` foi negado nesta sessão e o host não tem `node_modules`.
-- Navegador real e rastreador físico.
+- Rastreador físico.

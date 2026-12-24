@@ -6,17 +6,24 @@ Data: 2026-12-24
 |---|---|
 | Migração 0006 em PostgreSQL 16: banco vazio, banco legado e reexecução | mesmo schema em banco novo e reexecutado (52 índices), sem erro |
 | `docker compose config` de `compose.local.yml` e `docker-compose.dev.yml` | válido |
+| `scripts/local-stack.sh up` no host | seis serviços: migração concluída e os demais saudáveis |
+| `scripts/local-stack.sh smoke` contra a stack | aprovado, antes e depois da reconstrução da imagem |
+| Navegador real (Chrome headless, sem rede externa): login, painel, veículos, motoristas, mapa, geocercas, relatórios, configurações, analytics, comandos, rastreamento, perfil e saída | páginas renderizam sem exceção; o mapa do Google não carrega sem chave e sem rede |
 | Sintaxe de `local-stack.sh`, `migrate.cjs` e `smoke-local-stack.cjs` | sem erro |
-
-## Pendente
-
-- Tarefas 1.5 e 1.7: build das imagens, stack saudável no host e smoke test. Dependem de baixar pacotes durante o build.
 
 ## Revisão independente
 
 Duas rodadas de pré-revisão local por subagentes de leitura, sobre os SHAs `0108dad` e `ef196ee`. Os achados corrigidos têm teste quando a bancada permite executá-lo.
 
+## Execução com dependências reais (2026-12-24)
+
+| Verificação | Resultado |
+|---|---|
+| `next build` na imagem, `tsc --noEmit` e `eslint . --max-warnings=0` | sem erro |
+| Jest unitário | 18 suítes, 55 testes aprovados |
+| Integração com PostgreSQL 16 (`jest.integration.config.js`) | 2 suítes, 33 testes aprovados |
+| Gateway e tracker (`node --test`), com `pg` e `ws` reais | 7 e 33 testes aprovados |
+
 ## Não executado
 
-- `pnpm install`, `typecheck`, `lint`, `jest` e `next build`: o acesso a `registry.npmjs.org` foi negado nesta sessão e o host não tem `node_modules`.
-- Navegador real e rastreador físico.
+- Rastreador físico.

@@ -5,6 +5,6 @@
 - [x] 1.2 Dockerfile com lockfile, artefato `vendor/` e ponto de entrada
 - [x] 1.3 `compose.local.yml` com healthchecks e dependências
 - [x] 1.4 `scripts/local-stack.sh`: configuração, build, up, status, smoke, down
-- [ ] 1.5 Smoke test ponta a ponta contra a stack
+- [x] 1.5 Smoke test ponta a ponta contra a stack
 - [x] 1.6 Makefile e scripts antigos sem `prune` global
-- [ ] 1.7 Build da imagem e stack saudável no host
+- [x] 1.7 Build da imagem e stack saudável no host
