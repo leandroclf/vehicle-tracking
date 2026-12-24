@@ -78,7 +78,7 @@ function SocialAccountItem({ account, onUnlink }: {
 
 function ProfileForm() {
   const router = useRouter();
-  const { user, getLinkedAccounts, unlinkSocialAccount } = useAuth();
+  const { user, isLoading: isSessionLoading, getLinkedAccounts, unlinkSocialAccount } = useAuth();
   const [linkedAccounts, setLinkedAccounts] = useState<LinkedSocialAccount[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
@@ -98,13 +98,14 @@ function ProfileForm() {
   }, [getLinkedAccounts]);
 
   useEffect(() => {
+    if (isSessionLoading) return;
     if (!user) {
       router.push('/login');
       return;
     }
 
     loadLinkedAccounts();
-  }, [user, router, loadLinkedAccounts]);
+  }, [user, isSessionLoading, router, loadLinkedAccounts]);
 
   const handleUnlinkAccount = async (provider: string) => {
     setError(null);

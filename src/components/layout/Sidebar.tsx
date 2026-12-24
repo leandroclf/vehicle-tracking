@@ -166,7 +166,7 @@ export default function Sidebar({ className = '' }: SidebarProps) {
             <span className="text-xl mb-1">{item.emoji}</span> : 
             item.icon
           }
-          {item.badge && item.badge > 0 && (
+          {item.badge !== undefined && item.badge > 0 && (
             <span className={cn(
               "absolute bg-red-500 text-white text-xs rounded-full h-5 w-5 flex items-center justify-center animate-pulse",
               isMobile ? "top-0 right-0" : "-top-1 -right-1"
@@ -288,7 +288,7 @@ export default function Sidebar({ className = '' }: SidebarProps) {
                       >
                         <div className="relative">
                           <span className="text-xl">{item.emoji}</span>
-                          {item.badge && item.badge > 0 && (
+                          {item.badge !== undefined && item.badge > 0 && (
                             <span className="absolute -top-2 -right-2 bg-red-500 text-white text-xs rounded-full h-5 w-5 flex items-center justify-center animate-pulse">
                               {item.badge}
                             </span>
@@ -318,7 +318,7 @@ export default function Sidebar({ className = '' }: SidebarProps) {
                             {item.icon}
                           </div>
                         )}
-                        {item.badge && item.badge > 0 && (
+                        {item.badge !== undefined && item.badge > 0 && (
                           <span className={cn(
                             "absolute bg-red-500 text-white text-xs rounded-full h-5 w-5 flex items-center justify-center animate-pulse",
                             isMobile ? "top-0 right-0" : "-top-1 -right-1"

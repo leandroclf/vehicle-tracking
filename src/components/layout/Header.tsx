@@ -1,10 +1,11 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Menu, User, Moon, Sun, LogOut, Search, ChevronDown } from 'lucide-react';
 import Link from 'next/link';
 import { useTheme } from 'next-themes';
 import { cn } from '@/lib/utils';
+import { useAuth } from '@/lib/auth';
 import { useSidebar } from '@/lib/sidebar-context';
 import { GlobalSearch } from '@/components/navigation/GlobalSearch';
 import NotificationsBell from '@/components/notifications/NotificationsBell';
@@ -19,7 +20,12 @@ export default function Header({ className = '' }: HeaderProps) {
   const { theme, setTheme } = useTheme();
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
 
-  const isDark = theme === 'dark';
+  const { signOut } = useAuth();
+
+  // O tema só é conhecido no navegador; a primeira renderização precisa ser igual à do servidor.
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  const isDark = mounted && theme === 'dark';
 
   return (
     <header className={cn(
@@ -99,7 +105,10 @@ export default function Header({ className = '' }: HeaderProps) {
                 <Link
                   href="/login"
                   className="flex items-center px-4 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-b-md"
-                  onClick={() => setIsUserMenuOpen(false)}
+                  onClick={() => {
+                    setIsUserMenuOpen(false);
+                    signOut();
+                  }}
                 >
                   <LogOut className="w-4 h-4 mr-2" />
                   Sair
