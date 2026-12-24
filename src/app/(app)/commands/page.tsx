@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import ProtectedRoute from '@/components/auth/ProtectedRoute';
 import { VehicleRemoteControl } from '@/components/vehicle/VehicleRemoteControl';
-import { useVehicles } from '@/lib/vehicles-client';
+import { VehicleProvider, useVehicles } from '@/lib/vehicles-client';
 
 function VehicleCommands() {
   const { vehicles, isLoading, error } = useVehicles();
@@ -47,7 +47,9 @@ export default function CommandsPage() {
           <h1 className="text-3xl font-bold mb-2">Comandos Remotos</h1>
           <p>O comando entra na fila do dispositivo e o status muda quando ele responde.</p>
         </div>
-        <VehicleCommands />
+        <VehicleProvider>
+          <VehicleCommands />
+        </VehicleProvider>
       </div>
     </ProtectedRoute>
   );

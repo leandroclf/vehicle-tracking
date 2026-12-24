@@ -6,13 +6,19 @@ Data: 2026-12-24
 |---|---|
 | Rotas de motoristas, vínculos, eventos, viagens, geocerca, exportação CSV e JSON, link e redefinição de senha, painel e MFA contra PostgreSQL 16, com isolamento entre usuários | aprovado |
 | Uso simultâneo do mesmo token de redefinição: uma resposta 200 e uma 400 | aprovado |
-| Limite de login em memória e com Redis sem resposta | aprovado |
+| Limite de login com 30 tentativas simultâneas, em memória, com Redis simulado e com Redis sem resposta | aprovado |
 | Consultas de analytics no PostgreSQL 16 | sem erro; limites das faixas conferidos |
 | Sintaxe dos arquivos TypeScript alterados (esbuild) | sem erro |
 
 As rotas foram empacotadas com substitutos de `next/server`, da autenticação e de `pg`.
 
 Implementado e sem execução: rotas que usam Drizzle (`vehicles/commands`, `monitoring/events`, `login`, `update-password`), exportação XLSX, contagem no Redis real e telas. `tests/integration/operations.integration.test.ts` cobre as rotas e depende da instalação dos pacotes.
+
+Corrigido após a revisão e sem execução: tela `/commands`, confirmação de comando, papel de administrador na sessão, histórico de rota paginado e rótulos em UTC.
+
+## Revisão independente
+
+Pré-revisão local por subagentes de leitura sobre o SHA `0108dad95a521456e1e7c8f828c414c9c3acf24f`. Os achados corrigidos têm teste quando a bancada permite executá-lo.
 
 ## Não executado
 

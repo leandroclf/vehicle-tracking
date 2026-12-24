@@ -75,6 +75,7 @@ export function UsageChartsCard({ data, loading, className }: UsageChartsCardPro
   // Preparar dados para gráficos
   const dailyActiveData = data.dailyActiveVehicles?.data?.map(item => ({
     date: new Date(item.timestamp).toLocaleDateString('pt-BR', { 
+      timeZone: 'UTC',
       month: 'short', 
       day: 'numeric' 
     }),
@@ -83,6 +84,7 @@ export function UsageChartsCard({ data, loading, className }: UsageChartsCardPro
 
   const weeklyDistanceData = data.weeklyDistance?.data?.map(item => ({
     week: new Date(item.timestamp).toLocaleDateString('pt-BR', { 
+      timeZone: 'UTC',
       month: 'short', 
       day: 'numeric' 
     }),
@@ -91,6 +93,7 @@ export function UsageChartsCard({ data, loading, className }: UsageChartsCardPro
 
   const monthlyFuelData = data.monthlyFuelConsumption?.data?.map(item => ({
     month: new Date(item.timestamp).toLocaleDateString('pt-BR', { 
+      timeZone: 'UTC',
       month: 'short' 
     }),
     fuel: item.value

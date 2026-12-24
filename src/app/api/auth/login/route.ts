@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { AuthService } from '@/lib/auth/auth-service';
-import { clearLoginFailures, loginRetryAfter, recordLoginFailure } from '@/lib/auth/login-rate-limit';
+import { withRole } from '@/lib/auth/admin';
+import { clearLoginAttempts, registerLoginAttempt } from '@/lib/auth/login-rate-limit';
 
 export async function POST(request: NextRequest) {
   try {
@@ -14,7 +15,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const retryAfter = await loginRetryAfter(email);
+    const retryAfter = await registerLoginAttempt(email);
     if (retryAfter > 0) {
       return NextResponse.json(
         { error: 'Muitas tentativas de login. Aguarde alguns minutos e tente novamente.' },
@@ -22,14 +23,11 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { user, token } = await AuthService.signIn(email, password).catch(async (error: unknown) => {
-      if (error instanceof Error && error.message === 'Credenciais inválidas') await recordLoginFailure(email);
-      throw error;
-    });
-    await clearLoginFailures(email);
+    const { user, token } = await AuthService.signIn(email, password);
+    await clearLoginAttempts(email);
 
     return NextResponse.json({
-      user,
+      user: await withRole(user),
       token,
       message: 'Login realizado com sucesso',
     });

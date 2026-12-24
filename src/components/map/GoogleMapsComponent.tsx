@@ -3,6 +3,7 @@ import { useLoadScript, GoogleMap, Marker, InfoWindow, TrafficLayer } from '@rea
 import { useState, useCallback, useRef, useEffect } from 'react';
 import { Vehicle } from '@/lib/vehicles-client';
 import { calculateCenter } from '@/lib/google-maps';
+import { toast } from 'sonner';
 import { authenticatedFetch } from '@/lib/auth/auth-context';
 import { libraries } from './GoogleMapsProvider';
 
@@ -33,6 +34,13 @@ export type TrackedVehicle = Omit<Vehicle, 'status'> & {
   is_moving?: boolean;
   last_update?: string;
 };
+
+// Referências fixas: um [] novo a cada renderização reiniciaria os efeitos do mapa
+const NO_VEHICLES: TrackedVehicle[] = [];
+const NO_GEOFENCES: Geofence[] = [];
+
+const ROUTE_PAGE = 500;
+const MAX_ROUTE_POINTS = 10000;
 
 // Estilos para o mapa
 const mapContainerStyle = {
@@ -114,8 +122,8 @@ function GoogleMapsComponent({
   routeHistoryStartDate = null,
   routeHistoryEndDate = null,
   selectedVehicleId = null,
-  vehicles = [],
-  geofences = [],
+  vehicles = NO_VEHICLES,
+  geofences = NO_GEOFENCES,
   center = { lat: -15.7801, lng: -47.9292 },
   zoom = 5,
   onVehicleSelect,
@@ -166,7 +174,7 @@ function GoogleMapsComponent({
 
   // Atualizar estado de veículos quando as props mudarem
   useEffect(() => {
-    if (vehicles && vehicles.length > 0) {
+    if (vehicles) {
       // Converter TrackedVehicle para VehiclePosition (apenas veículos com posição conhecida)
       const vehiclePositions: VehiclePosition[] = vehicles.flatMap((v): VehiclePosition[] => {
         const lat = v.lat ?? v.last_position?.lat;
@@ -197,7 +205,7 @@ function GoogleMapsComponent({
 
   // Atualizar estado de geocercas quando as props mudarem
   useEffect(() => {
-    if (geofences && geofences.length > 0) {
+    if (geofences) {
       setGeofencesState(geofences);
     }
   }, [geofences]);
@@ -239,13 +247,30 @@ function GoogleMapsComponent({
     setRoutePoints([]);
     if (!routeHistoryVehicleId || !showRouteHistory) return;
     const controller = new AbortController();
-    const params = new URLSearchParams({ type: 'location_update', limit: '500' });
+    const loadPage = async (offset: number): Promise<RouteEvent[]> => {
+      params.set('offset', String(offset));
+      const response = await authenticatedFetch(`/api/vehicles/${routeHistoryVehicleId}/events?${params}`, { signal: controller.signal });
+      if (!response.ok) throw new Error(`Erro ${response.status}`);
+      return ((await response.json()) as { events: RouteEvent[] }).events;
+    };
+    const load = async () => {
+      const events = await loadPage(0);
+      let complete = events.length < ROUTE_PAGE;
+      // Com período definido, busca a rota inteira até o limite
+      while (routeFrom && !complete && events.length < MAX_ROUTE_POINTS) {
+        const page = await loadPage(events.length);
+        events.push(...page);
+        complete = page.length < ROUTE_PAGE;
+      }
+      if (routeFrom && !complete) toast.warning(`O período tem mais de ${MAX_ROUTE_POINTS} posições. São exibidas as mais recentes.`);
+      return events;
+    };
+    const params = new URLSearchParams({ type: 'location_update', limit: String(ROUTE_PAGE) });
     if (routeFrom) params.set('from', routeFrom);
     if (routeTo) params.set('to', routeTo);
-    authenticatedFetch(`/api/vehicles/${routeHistoryVehicleId}/events?${params}`, { signal: controller.signal })
-      .then(async (response) => {
-        if (!response.ok) throw new Error(`Erro ${response.status}`);
-        const { events } = (await response.json()) as { events: RouteEvent[] };
+    load()
+      .then((events) => {
+        if (controller.signal.aborted) return;
         setRoutePoints(events.flatMap((event): RoutePoint[] => event.location ? [{
           id: String(event.id),
           vehicleId: routeHistoryVehicleId,

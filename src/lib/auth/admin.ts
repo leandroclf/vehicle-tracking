@@ -12,3 +12,8 @@ export async function isAdministrator(userId: string): Promise<boolean> {
     return false;
   }
 }
+
+/** Papel usado pela interface para exibir a administração. As rotas verificam o acesso por conta própria. */
+export async function withRole<T extends { id: string }>(user: T): Promise<T & { role: 'admin' | 'user' }> {
+  return { ...user, role: (await isAdministrator(user.id)) ? 'admin' : 'user' };
+}

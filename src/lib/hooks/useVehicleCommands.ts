@@ -1,5 +1,6 @@
 import { useState, useCallback } from 'react';
 import { toast } from 'sonner';
+import { authenticatedFetch } from '@/lib/auth/auth-context';
 import type { 
   VehicleCommand, 
   CreateCommandRequest, 
@@ -34,11 +35,8 @@ export function useVehicleCommands(): UseVehicleCommandsReturn {
       if (vehicleId) params.append('vehicle_id', vehicleId);
       params.append('limit', '100');
 
-      const response = await fetch(`/api/commands?${params.toString()}`, {
+      const response = await authenticatedFetch(`/api/commands?${params.toString()}`, {
         method: 'GET',
-        headers: {
-          'Content-Type': 'application/json',
-        },
       });
 
       if (!response.ok) {
@@ -68,11 +66,8 @@ export function useVehicleCommands(): UseVehicleCommandsReturn {
       setLoading(true);
       setError(null);
 
-      const response = await fetch('/api/commands', {
+      const response = await authenticatedFetch('/api/commands', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
         body: JSON.stringify(request),
       });
 
@@ -96,7 +91,7 @@ export function useVehicleCommands(): UseVehicleCommandsReturn {
 
       if (data.data.confirmation_required) {
         toast.success('Comando criado', {
-          description: `${commandLabels[request.type]} requer confirmação. Verifique o token enviado.`
+          description: `${commandLabels[request.type]} requer confirmação em até 5 minutos.`
         });
       } else {
         toast.success('Comando enviado', {
@@ -129,11 +124,8 @@ export function useVehicleCommands(): UseVehicleCommandsReturn {
       setLoading(true);
       setError(null);
 
-      const response = await fetch('/api/commands/confirm', {
+      const response = await authenticatedFetch('/api/commands/confirm', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
         body: JSON.stringify(request),
       });
 

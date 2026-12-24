@@ -10,6 +10,7 @@ export interface VehicleCommand {
   confirmation_expires_at?: string;
   executed_at?: string;
   response_data?: unknown;
+  error_message?: string | null;
   created_at: string;
   updated_at: string;
 }

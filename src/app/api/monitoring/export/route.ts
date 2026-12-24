@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { verifyAuth } from '@/lib/auth-middleware';
 import { getDbPool } from '@/lib/database';
+import { periodEnd } from '@/lib/date-range';
 import { neutralizeFormula, Row, toCsv } from '@/lib/export/tabular';
 
 const MAX_ROWS = 50000;
@@ -11,7 +12,7 @@ const COLUMNS = ['registro', 'data_hora_utc', 'tipo', 'latitude', 'longitude', '
 const exportSchema = z.object({
   vehicle_id: z.coerce.number().int().positive().max(2147483647),
   start_date: z.coerce.date(),
-  end_date: z.coerce.date(),
+  end_date: periodEnd,
   format: z.enum(['csv', 'json', 'xlsx']).default('csv'),
   include_events: z.boolean().default(false),
   include_alerts: z.boolean().default(false),

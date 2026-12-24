@@ -270,7 +270,8 @@ export default function MapPage() {
                   type="date"
                   className="p-2 border rounded-md bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-200 border-gray-300 dark:border-gray-600"
                   onChange={(e) => {
-                    const date = e.target.value ? new Date(e.target.value) : null;
+                    // Início do dia no fuso do usuário
+                    const date = e.target.value ? new Date(`${e.target.value}T00:00:00`) : null;
                     setRouteHistoryStartDate(date);
                   }}
                 />
@@ -278,7 +279,7 @@ export default function MapPage() {
                   type="date"
                   className="p-2 border rounded-md bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-200 border-gray-300 dark:border-gray-600"
                   onChange={(e) => {
-                    const date = e.target.value ? new Date(e.target.value) : null;
+                    const date = e.target.value ? new Date(`${e.target.value}T23:59:59.999`) : null;
                     setRouteHistoryEndDate(date);
                   }}
                 />
@@ -292,16 +293,6 @@ export default function MapPage() {
           >
             Mostrar Histórico
           </button>
-          <div className="bg-yellow-50 dark:bg-yellow-900/30 border-yellow-200 dark:border-yellow-700 border p-3 rounded-md mt-4">
-            <div className="flex items-start">
-              <AlertTriangle size={18} className="text-yellow-500 dark:text-yellow-400 mt-0.5 mr-2" />
-              <div>
-                <p className="text-sm text-gray-700 dark:text-gray-200">
-                  O histórico de rotas está disponível apenas para assinantes do plano &quot;Premium&quot; ou superior.
-                </p>
-              </div>
-            </div>
-          </div>
         </div>
       ),
     },

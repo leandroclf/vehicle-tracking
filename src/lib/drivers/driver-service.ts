@@ -41,7 +41,7 @@ const DRIVER_COLUMNS = `d.id::text AS id, d.name, d.license_number, d.license_ty
   COALESCE((
     SELECT json_agg(json_build_object('id', v.id::text, 'name', v.name, 'license_plate', v.plate) ORDER BY v.name)
     FROM driver_vehicle_assignments a JOIN vehicles v ON v.id = a.vehicle_id
-    WHERE a.driver_id = d.id AND a.unassigned_at IS NULL
+    WHERE a.driver_id = d.id AND a.unassigned_at IS NULL AND (a.end_date IS NULL OR a.end_date >= CURRENT_DATE)
   ), '[]'::json) AS assigned_vehicles`;
 
 const ASSIGNMENT_COLUMNS = `a.id::text AS id, a.driver_id::text AS driver_id, a.vehicle_id::text AS vehicle_id,
@@ -128,7 +128,8 @@ export async function setDriverVehicles(userId: string, driverId: number, vehicl
     await client.query(
       `INSERT INTO driver_vehicle_assignments (driver_id, vehicle_id)
        SELECT $1::int, unnest($2::int[])
-       ON CONFLICT (driver_id, vehicle_id) WHERE unassigned_at IS NULL DO NOTHING`,
+       ON CONFLICT (driver_id, vehicle_id) WHERE unassigned_at IS NULL
+       DO UPDATE SET start_date = CURRENT_DATE, end_date = NULL WHERE driver_vehicle_assignments.end_date < CURRENT_DATE`,
       [driverId, ids]
     );
   });
@@ -159,7 +160,7 @@ export async function listAssignments(
 ): Promise<DriverAssignment[]> {
   const { rows } = await getDbPool().query(
     `SELECT ${ASSIGNMENT_COLUMNS} FROM driver_vehicle_assignments a JOIN drivers d ON d.id = a.driver_id
-     WHERE d.user_id = $1 AND a.unassigned_at IS NULL
+     WHERE d.user_id = $1 AND a.unassigned_at IS NULL AND (a.end_date IS NULL OR a.end_date >= CURRENT_DATE)
        AND ($2::int IS NULL OR a.driver_id = $2::int) AND ($3::int IS NULL OR a.vehicle_id = $3::int)
      ORDER BY a.is_primary DESC, a.id`,
     [userId, driverId ?? null, vehicleId ?? null]

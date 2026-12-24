@@ -1,6 +1,8 @@
 import { createHash, randomBytes } from 'crypto';
 import bcrypt from 'bcryptjs';
+import { getDbPool } from '@/lib/database';
 import { withTransaction } from '@/lib/transaction';
+import { clearLoginAttempts } from './login-rate-limit';
 
 const VALIDITY_MINUTES = 30;
 const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
@@ -23,18 +25,29 @@ export async function createPasswordResetToken(userId: string, createdBy: string
 
 /** Troca a senha e encerra as sessões anteriores. Devolve false para token inválido, usado ou expirado. */
 export async function resetPassword(token: string, newPassword: string): Promise<boolean> {
+  const tokenHash = hashToken(token);
+  // Recusa antes do bcrypt, que é caro; o UPDATE abaixo continua decidindo o uso único.
+  const pending = await getDbPool().query(
+    'SELECT id FROM password_reset_tokens WHERE token_hash = $1 AND used_at IS NULL AND expires_at > now()',
+    [tokenHash]
+  );
+  if (pending.rows.length === 0) return false;
+
   const passwordHash = await bcrypt.hash(newPassword, 12);
-  return withTransaction(async (client) => {
+  const email = await withTransaction(async (client): Promise<string | null> => {
     const { rows } = await client.query(
       `UPDATE password_reset_tokens SET used_at = now()
        WHERE token_hash = $1 AND used_at IS NULL AND expires_at > now() RETURNING user_id`,
-      [hashToken(token)]
+      [tokenHash]
     );
-    if (rows.length === 0) return false;
-    await client.query(
-      "UPDATE users SET password_hash = $1, password_changed_at = now() AT TIME ZONE 'UTC', updated_at = now() WHERE id = $2",
+    if (rows.length === 0) return null;
+    const updated = await client.query(
+      "UPDATE users SET password_hash = $1, password_changed_at = now() AT TIME ZONE 'UTC', updated_at = now() WHERE id = $2 RETURNING email",
       [passwordHash, rows[0].user_id]
     );
-    return true;
+    return updated.rows[0].email as string;
   });
+  if (email === null) return false;
+  await clearLoginAttempts(email);
+  return true;
 }

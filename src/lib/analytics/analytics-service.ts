@@ -4,7 +4,7 @@
  */
 
 import { db, getDbPool } from '@/lib/database';
-import { vehicles, trips, alerts } from '@/lib/schema';
+import { vehicles, trips } from '@/lib/schema';
 import { eq, and, gte, inArray } from 'drizzle-orm';
 import {
   FleetMetrics,
@@ -138,17 +138,17 @@ export class AnalyticsService {
    */
   async getSecurityMetrics(userId: string, filters?: DashboardConfig['filters']): Promise<SecurityMetrics> {
     try {
-      const userVehicles = await db.query.vehicles.findMany({ where: eq(vehicles.userId, userId), columns: { id: true } });
-      const recentAlerts = userVehicles.length === 0 ? [] : await db.query.alerts.findMany({
-        where: and(inArray(alerts.vehicleId, userVehicles.map(v => v.id)), eq(alerts.isResolved, false)),
-        columns: { type: true }
-      });
-
-      // Contagem por tipo
-      const speedingViolations = recentAlerts.filter(a => a.type === 'speed').length;
-      const geofenceViolations = recentAlerts.filter(a => a.type === 'geofence').length;
-      const unauthorizedAccess = recentAlerts.filter(a => a.type === 'security').length;
-      const emergencyAlerts = recentAlerts.filter(a => a.type === 'sos').length;
+      // Alertas dos últimos 30 dias por tipo
+      const { rows } = await getDbPool().query(
+        `SELECT a.type, count(*)::int AS total FROM alerts a JOIN vehicles v ON v.id = a.vehicle_id
+         WHERE v.user_id = $1 AND a.created_at >= CURRENT_DATE - 29 GROUP BY a.type`,
+        [userId]
+      );
+      const total = (type: string) => (rows as Array<{ type: string; total: number }>).find((row) => row.type === type)?.total ?? 0;
+      const speedingViolations = total('speed');
+      const geofenceViolations = total('geofence');
+      const unauthorizedAccess = total('security');
+      const emergencyAlerts = total('sos');
 
       const totalViolations = speedingViolations + geofenceViolations + unauthorizedAccess;
       const riskScore = Math.max(0, 100 - (totalViolations * 5));

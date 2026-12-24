@@ -22,6 +22,7 @@ import {
   ChevronLeft,
   ChevronRight,
   LayoutDashboard,
+  Lock,
   PanelTop
 } from 'lucide-react'; // Using lucide-react icons
 
@@ -85,6 +86,13 @@ export default function Sidebar({ className = '' }: SidebarProps) {
       icon: <Truck className="w-6 h-6" />,
       ariaLabel: 'Gerenciar veículos',
       emoji: '🚚'
+    },
+    { 
+      name: 'Comandos', 
+      href: '/commands', 
+      icon: <Lock className="w-6 h-6" />,
+      ariaLabel: 'Enviar comandos remotos',
+      emoji: '🔒'
     },
     { 
       name: 'Geocercas', 

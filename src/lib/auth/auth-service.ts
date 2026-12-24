@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs';
 import { db } from '../database';
 import { users, profiles } from '../schema';
 import { eq } from 'drizzle-orm';
+import { withTransaction } from '../transaction';
 import { getJwtExpiresIn, getJwtSecret } from '../env';
 
 
@@ -164,13 +165,14 @@ export class AuthService {
     const newPasswordHash = await bcrypt.hash(newPassword, 12);
 
     // Atualizar senha e encerrar as demais sessões; a atual recebe um novo token
-    await db.update(users)
-      .set({ 
-        passwordHash: newPasswordHash,
-        passwordChangedAt: new Date(),
-        updatedAt: new Date(),
-      })
-      .where(eq(users.id, userId));
+    const now = new Date().toISOString();
+    await withTransaction(async (client) => {
+      await client.query(
+        'UPDATE users SET password_hash = $1, password_changed_at = $2::timestamp, updated_at = $2::timestamp WHERE id = $3',
+        [newPasswordHash, now, userId]
+      );
+      await client.query('DELETE FROM password_reset_tokens WHERE user_id = $1 AND used_at IS NULL', [userId]);
+    });
 
     return this.generateToken(user);
   }
