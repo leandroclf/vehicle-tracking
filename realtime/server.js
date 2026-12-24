@@ -5,6 +5,7 @@ const { Client, Pool } = require('pg');
 const { WebSocketServer } = require('ws');
 const { RealtimeGateway } = require('./gateway');
 const { createSessionVerifier } = require('./session');
+const { databaseSsl } = require('../scripts/database-ssl.cjs');
 
 const CHANNEL = 'realtime_changes';
 const { DATABASE_URL, JWT_SECRET } = process.env;
@@ -16,7 +17,7 @@ const allowedOrigins = new Set((process.env.WS_ALLOWED_ORIGINS || 'http://localh
 const log = (level) => (message) => console[level](`[${new Date().toISOString()}] ${message}`);
 const logger = { info: log('info'), warn: log('warn'), error: log('error') };
 
-const pool = new Pool({ connectionString: DATABASE_URL, max: 5, connectionTimeoutMillis: 5000 });
+const pool = new Pool({ connectionString: DATABASE_URL, ssl: databaseSsl(), max: 5, connectionTimeoutMillis: 5000 });
 pool.on('error', (error) => logger.error(`Conexão ociosa com o banco falhou: ${error.message}`));
 
 const gateway = new RealtimeGateway({
@@ -31,7 +32,7 @@ let listener = null;
 let stopping = false;
 
 async function listen() {
-  const client = new Client({ connectionString: DATABASE_URL, keepAlive: true, connectionTimeoutMillis: 5000 });
+  const client = new Client({ connectionString: DATABASE_URL, ssl: databaseSsl(), keepAlive: true, connectionTimeoutMillis: 5000 });
   let lost = false;
   const retry = (reason) => {
     if (lost) return;

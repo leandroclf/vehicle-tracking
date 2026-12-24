@@ -25,6 +25,10 @@ compose() { docker compose --env-file "$CONFIG" -f "$ROOT/compose.local.yml" "$@
 
 ensure_config() {
   [[ -f "$CONFIG" ]] && return
+  if docker volume inspect vehicle-tracking-local_postgres-data >/dev/null 2>&1; then
+    echo "O banco local já existe, mas .local/stack.conf não. Restaure o arquivo: a senha do banco está nele." >&2
+    exit 1
+  fi
   mkdir -p "$ROOT/.local"
   (
     umask 077

@@ -17,7 +17,7 @@
     "preview": "opennextjs-cloudflare && wrangler dev",
     "cf-typegen": "wrangler types --env-interface CloudflareEnv env.d.ts",
     "test": "jest --runInBand",
-    "test:services": "node --test realtime/__tests__ tracker-server/__tests__",
+    "test:services": "node --test realtime/__tests__/*.cjs tracker-server/__tests__/*.js",
     "typecheck": "tsc --noEmit",
     "validate": "pnpm run validate:product-contract && pnpm run validate:staging && pnpm run typecheck && pnpm run test && pnpm run build",
     "validate:staging": "node scripts/validate-staging-config.cjs && node --test tests/staging-config.test.cjs && python3 -m unittest discover -s tests -p test_staging_dry_run.py",

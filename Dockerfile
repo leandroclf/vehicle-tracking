@@ -35,7 +35,7 @@ COPY --from=build /app/public ./public
 COPY package.json next.config.js server.js ./
 COPY realtime ./realtime
 COPY drizzle ./drizzle
-COPY scripts/migrate.cjs scripts/seed-rbac.js scripts/smoke-local-stack.cjs ./scripts/
+COPY scripts/database-ssl.cjs scripts/migrate.cjs scripts/seed-rbac.js scripts/smoke-local-stack.cjs ./scripts/
 USER node
 EXPOSE 3000 3001
 CMD ["node", "server.js"]

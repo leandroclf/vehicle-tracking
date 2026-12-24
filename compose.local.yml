@@ -56,6 +56,7 @@ services:
     restart: 'no'
     environment:
       DATABASE_URL: &database-url postgresql://vehicle_tracking:${POSTGRES_PASSWORD}@postgres:5432/vehicle_tracking
+      DATABASE_SSL: disable # rede interna do compose
     networks: [data]
     depends_on:
       postgres: { condition: service_healthy }
@@ -65,7 +66,7 @@ services:
     <<: [*app-image, *hardening]
     environment:
       DATABASE_URL: *database-url
-      DATABASE_SSL: disable # rede interna do compose
+      DATABASE_SSL: disable
       REDIS_URL: redis://redis:6379
       JWT_SECRET: ${JWT_SECRET:?execute scripts/local-stack.sh}
       COMMANDS_DISPATCH_ENABLED: ${COMMANDS_DISPATCH_ENABLED:-false}
@@ -90,6 +91,7 @@ services:
     command: [node, realtime/server.js]
     environment:
       DATABASE_URL: *database-url
+      DATABASE_SSL: disable
       JWT_SECRET: ${JWT_SECRET}
       WS_ALLOWED_ORIGINS: http://localhost:${APP_PORT:-3000},http://127.0.0.1:${APP_PORT:-3000}
     ports: ['127.0.0.1:${WS_PORT:-3001}:3001']
@@ -110,6 +112,7 @@ services:
     build: ./tracker-server
     environment:
       DATABASE_URL: *database-url
+      DATABASE_SSL: disable
       TZ: UTC
       COMMANDS_DISPATCH_ENABLED: ${COMMANDS_DISPATCH_ENABLED:-false}
       SPEED_LIMIT_KMH: ${SPEED_LIMIT_KMH:-120}

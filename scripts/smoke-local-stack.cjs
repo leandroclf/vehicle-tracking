@@ -5,6 +5,7 @@ const { once } = require('node:events');
 const net = require('node:net');
 const { Client } = require('pg');
 const WebSocket = require('ws');
+const { databaseSsl } = require('./database-ssl.cjs');
 
 const API = process.env.SMOKE_API_URL || 'http://127.0.0.1:3000';
 const GATEWAY = process.env.SMOKE_WS_URL || 'ws://realtime:3001';
@@ -108,7 +109,7 @@ async function main() {
     await step('API devolve posição, eventos e viagem', async () => {
       const { vehicles } = await api('/api/vehicles');
       assert.equal(vehicles.length, 1);
-      assert.ok(Math.abs(vehicles[0].last_position.lat + 23.553) < 1e-4);
+      assert.ok(Math.abs(vehicles[0].currentStatus.lat + 23.553) < 1e-4);
       const { events } = await api(`/api/vehicles/${vehicle.id}/events?type=location_update`);
       assert.equal(events.length, 2);
       const { trips } = await api(`/api/vehicles/${vehicle.id}/trips`);
@@ -131,7 +132,7 @@ async function main() {
   } finally {
     socket?.terminate();
     tracker?.destroy();
-    const database = new Client({ connectionString: process.env.DATABASE_URL });
+    const database = new Client({ connectionString: process.env.DATABASE_URL, ssl: databaseSsl() });
     await database.connect();
     await database.query('DELETE FROM users WHERE email = $1', [email]);
     await database.end();

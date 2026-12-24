@@ -76,7 +76,6 @@ __tests__
 *.spec.ts
 
 # Arquivos de configuração de desenvolvimento
-.eslintrc*
 .prettierrc*
 jest.config.*
 cypress.json
