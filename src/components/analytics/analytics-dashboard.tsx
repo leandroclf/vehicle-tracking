@@ -182,7 +182,11 @@ export function AnalyticsDashboard({ className }: AnalyticsDashboardProps) {
   const handleExport = useCallback(async (exportConfig: ExportConfig) => {
     try {
       const downloadUrl = await exportData(exportConfig.type, exportConfig.format);
-      window.open(downloadUrl, '_blank');
+      // Navegadores bloqueiam a abertura de data URI em nova aba
+      const link = document.createElement('a');
+      link.href = downloadUrl;
+      link.download = `analytics-${new Date().toISOString().slice(0, 10)}.${exportConfig.format === 'excel' ? 'xlsx' : exportConfig.format}`;
+      link.click();
     } catch (err) {
       console.error('Erro ao exportar:', err);
     }

@@ -7,4 +7,4 @@
 - [x] 2.5 ACK condicionado à persistência, IMEI desconhecido recusado, limites de conexão
 - [x] 2.6 Varredura de veículos sem sinal
 - [x] 2.7 Despacho de comandos com recusa em velocidade alta
-- [ ] 2.8 Validação em PostgreSQL real por TCP
+- [x] 2.8 Validação em PostgreSQL real por TCP

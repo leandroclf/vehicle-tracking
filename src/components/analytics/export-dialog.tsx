@@ -18,7 +18,6 @@ import { Button } from '@/components/ui/Button';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/Select';
 import { Checkbox } from '@/components/ui/Checkbox';
-import { Progress } from '@/components/ui/Progress';
 import { Alert, AlertDescription } from '@/components/ui/Alert';
 import { 
   Download, 
@@ -82,7 +81,6 @@ export function ExportDialog({ open, onOpenChange, filters, onExport }: ExportDi
   }, [filters]);
   
   const [isExporting, setIsExporting] = useState(false);
-  const [exportProgress, setExportProgress] = useState(0);
   const [exportStatus, setExportStatus] = useState<'idle' | 'success' | 'error'>('idle');
   const [exportError, setExportError] = useState<string | null>(null);
 
@@ -118,26 +116,12 @@ export function ExportDialog({ open, onOpenChange, filters, onExport }: ExportDi
 
   const handleExport = async () => {
     setIsExporting(true);
-    setExportProgress(0);
     setExportStatus('idle');
     setExportError(null);
 
     try {
-      // Simular progresso
-      const progressInterval = setInterval(() => {
-        setExportProgress(prev => {
-          if (prev >= 90) {
-            clearInterval(progressInterval);
-            return prev;
-          }
-          return prev + 10;
-        });
-      }, 200);
-
       await onExport(config);
       
-      clearInterval(progressInterval);
-      setExportProgress(100);
       setExportStatus('success');
       
       // Fechar dialog após sucesso
@@ -156,7 +140,6 @@ export function ExportDialog({ open, onOpenChange, filters, onExport }: ExportDi
 
   const resetState = () => {
     setIsExporting(false);
-    setExportProgress(0);
     setExportStatus('idle');
     setExportError(null);
   };
@@ -276,9 +259,7 @@ export function ExportDialog({ open, onOpenChange, filters, onExport }: ExportDi
             <div className="space-y-2">
               <div className="flex items-center justify-between text-sm">
                 <span>Preparando exportação...</span>
-                <span>{exportProgress}%</span>
               </div>
-              <Progress value={exportProgress} className="h-2" />
             </div>
           )}
 

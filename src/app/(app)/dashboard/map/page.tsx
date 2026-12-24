@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useMemo, useState, useEffect } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { Tabs } from '@/components/ui/Tabs';
 import { Badge } from '@/components/ui/Badge';
@@ -48,6 +48,14 @@ export default function MapPage() {
     updateGeofence, 
     deleteGeofence 
   } = useGeofences();
+
+  const trackedVehicles = useMemo(
+    () => vehicles.map((vehicle): TrackedVehicle => ({
+      ...vehicle,
+      status: vehicle.connection_status === 'online' ? 'online' : 'offline',
+    })),
+    [vehicles]
+  );
 
   // Função para lidar com a seleção de veículo
   const handleVehicleSelect = (vehicle: TrackedVehicle | null) => {
@@ -178,6 +186,10 @@ export default function MapPage() {
       content: (
         <div className="relative w-full h-[calc(100vh-220px)]">
           <GoogleMapsComponent
+            vehicles={trackedVehicles}
+            geofences={geofences}
+            center={mapCenter ?? undefined}
+            zoom={mapCenter ? mapZoom : undefined}
             mapType={mapType}
             showTraffic={showTraffic}
             showGeofences={showGeofences}
@@ -501,6 +513,10 @@ export default function MapPage() {
     return (
       <div className="w-full h-full">
         <GoogleMapsComponent
+          vehicles={trackedVehicles}
+          geofences={geofences}
+          center={mapCenter ?? undefined}
+          zoom={mapCenter ? mapZoom : undefined}
           mapType={mapType}
           showTraffic={showTraffic}
           showGeofences={showGeofences}

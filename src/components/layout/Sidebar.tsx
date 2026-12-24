@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils';
 import { SimpleTooltip } from '@/components/ui/Tooltip';
 import { useSidebar } from '@/lib/sidebar-context';
 import { useAuth } from '@/lib/auth';
+import { useNotifications } from '@/components/notifications/NotificationsProvider';
 import { 
   Home, 
   Map, 
@@ -44,14 +45,9 @@ export default function Sidebar({ className = '' }: SidebarProps) {
   const pathname = usePathname();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const { isSidebarCollapsed, toggleSidebar, isMobile } = useSidebar();
-  const [alertCount, setAlertCount] = useState(0);
+  const { unreadCount } = useNotifications();
   const { user } = useAuth();
   
-  // Simular alertas para exemplo
-  useEffect(() => {
-    setAlertCount(2);
-  }, []);
-
   // Fechar menu móvel ao navegar para nova página
   useEffect(() => {
     setIsMobileMenuOpen(false);
@@ -102,7 +98,7 @@ export default function Sidebar({ className = '' }: SidebarProps) {
       href: '/dashboard/alerts', 
       icon: <Bell className="w-6 h-6" />,
       ariaLabel: 'Visualizar alertas',
-      badge: alertCount,
+      badge: unreadCount,
       emoji: '🔔'
     },
     

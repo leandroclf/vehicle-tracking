@@ -5,6 +5,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAuth } from '@/lib/auth/auth-middleware';
+import { getDbPool } from '@/lib/database';
 import { z } from 'zod';
 
 // Schema para configuração de dashboard
@@ -34,8 +35,10 @@ const dashboardConfigSchema = z.object({
   theme: z.enum(['light', 'dark']).optional()
 });
 
-// Não há tabela de configuração de dashboard no schema atual;
-// a configuração padrão abaixo mantém a UI funcional sem persistência.
+// Chave em user_settings.preferences
+const PREFERENCE_KEY = 'analytics_dashboard';
+
+// Usada enquanto o usuário não salvou a própria configuração
 const DEFAULT_DASHBOARD_CONFIG = {
   layout: [
     {
@@ -81,10 +84,13 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    // Sem persistência disponível: retorna a configuração padrão
+    const { rows } = await getDbPool().query(
+      'SELECT preferences->$2::text AS config FROM user_settings WHERE user_id = $1',
+      [authResult.user.id, PREFERENCE_KEY]
+    );
     return NextResponse.json({
       success: true,
-      data: DEFAULT_DASHBOARD_CONFIG
+      data: rows[0]?.config ?? DEFAULT_DASHBOARD_CONFIG
     });
 
   } catch (error) {
@@ -117,8 +123,14 @@ export async function PUT(request: NextRequest) {
     const body = await request.json();
     const config = dashboardConfigSchema.parse(body);
 
-    // Sem tabela adequada para persistir a configuração: valida e ecoa a
-    // configuração recebida para manter o contrato consumido pela UI.
+    await getDbPool().query(
+      `INSERT INTO user_settings (user_id, preferences, updated_at)
+       VALUES ($1, jsonb_build_object($2::text, $3::jsonb), now())
+       ON CONFLICT (user_id) DO UPDATE SET
+         preferences = COALESCE(user_settings.preferences, '{}'::jsonb) || EXCLUDED.preferences,
+         updated_at = now()`,
+      [authResult.user.id, PREFERENCE_KEY, JSON.stringify(config)]
+    );
     return NextResponse.json({
       success: true,
       data: config

@@ -31,8 +31,6 @@ interface AlertContextType {
   markAsRead: (id: number) => Promise<boolean>;
   markAllAsRead: () => Promise<boolean>;
   getAlert: (id: number) => Alert | undefined;
-  addAlert: (alert: Omit<Alert, 'id'>) => Promise<Alert | null>;
-  deleteAlert: (id: number) => Promise<boolean>;
   clearAlerts: () => void;
 }
 
@@ -46,8 +44,6 @@ const defaultContextValue: AlertContextType = {
   markAsRead: async () => false,
   markAllAsRead: async () => false,
   getAlert: () => undefined,
-  addAlert: async () => null,
-  deleteAlert: async () => false,
   clearAlerts: () => {},
 };
 
@@ -182,41 +178,6 @@ export function AlertProvider({ children }: { children: ReactNode }) {
     return alerts.find(alert => alert.id === id);
   };
 
-  // Adicionar um novo alerta
-  const addAlert = async (alertData: Omit<Alert, 'id'>): Promise<Alert | null> => {
-    try {
-      // Simulação de chamada ao backend
-      await new Promise(resolve => setTimeout(resolve, 500));
-      
-      const newAlert: Alert = {
-        ...alertData,
-        id: Math.max(0, ...alerts.map(a => a.id)) + 1,
-      };
-      
-      setAlerts(prev => [...prev, newAlert]);
-      
-      return newAlert;
-    } catch (err) {
-      console.error('Erro ao adicionar alerta:', err);
-      return null;
-    }
-  };
-
-  // Excluir um alerta
-  const deleteAlert = async (id: number): Promise<boolean> => {
-    try {
-      // Simulação de chamada ao backend
-      await new Promise(resolve => setTimeout(resolve, 500));
-      
-      setAlerts(prev => prev.filter(alert => alert.id !== id));
-      
-      return true;
-    } catch (err) {
-      console.error('Erro ao excluir alerta:', err);
-      return false;
-    }
-  };
-
   // Limpar todos os alertas
   const clearAlerts = () => {
     setAlerts([]);
@@ -232,8 +193,6 @@ export function AlertProvider({ children }: { children: ReactNode }) {
     markAsRead,
     markAllAsRead,
     getAlert,
-    addAlert,
-    deleteAlert,
     clearAlerts
   };
 

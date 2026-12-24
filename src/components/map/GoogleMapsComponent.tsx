@@ -3,6 +3,7 @@ import { useLoadScript, GoogleMap, Marker, InfoWindow, TrafficLayer } from '@rea
 import { useState, useCallback, useRef, useEffect } from 'react';
 import { Vehicle } from '@/lib/vehicles-client';
 import { calculateCenter } from '@/lib/google-maps';
+import { authenticatedFetch } from '@/lib/auth/auth-context';
 import { libraries } from './GoogleMapsProvider';
 
 // Importando os tipos diretamente para uso interno
@@ -85,6 +86,14 @@ interface GoogleMapsComponentProps {
   onRoutePointClick?: (point: RoutePoint) => void;
   showVehicleIndicators?: boolean;
   showGroupedVehicles?: boolean;
+}
+
+interface RouteEvent {
+  id: number;
+  timestamp: string;
+  location?: { lat: number; lng: number };
+  speed?: number;
+  heading?: number;
 }
 
 // Componente de loading
@@ -223,52 +232,35 @@ function GoogleMapsComponent({
     }
   }, [selectedGeofenceId, geofencesState, panTo]);
 
-  // Efeito para carregar o histórico de rotas (simulado por enquanto)
+  // Posições registradas do veículo no período (sem período, as mais recentes)
+  const routeFrom = routeHistoryStartDate?.toISOString();
+  const routeTo = routeHistoryEndDate?.toISOString();
   useEffect(() => {
-    if (routeHistoryVehicleId && showRouteHistory) {
-      // Só carregamos os pontos se a rota estiver visível
-      // Gerar pontos de rota simulados para o veículo selecionado
-      const now = new Date();
-      const mockRoutePoints: RoutePoint[] = [];
-      
-      // Criar uma rota simulada com 100 pontos
-      for (let i = 0; i < 100; i++) {
-        const timeOffset = i * 60 * 1000; // 1 minuto entre cada ponto
-        const timestamp = new Date(now.getTime() - timeOffset).toISOString();
-        
-        // Determinar posição simulada
-        const latOffset = (Math.sin(i / 10) * 0.01);
-        const lngOffset = (Math.cos(i / 10) * 0.01);
-        
-        // Aplicar offset ao veículo selecionado
-        const vehicle = vehiclesState.find(v => v.id === routeHistoryVehicleId);
-        if (!vehicle) continue;
-        
-        // Adicionar eventos em pontos específicos
-        let event: string | undefined = undefined;
-        if (i === 20) event = 'ignition_off';
-        if (i === 40) event = 'ignition_on';
-        if (i === 60) event = 'speeding';
-        if (i === 80) event = 'harsh_braking';
-        
-        mockRoutePoints.push({
-          id: `point-${i}`,
+    setRoutePoints([]);
+    if (!routeHistoryVehicleId || !showRouteHistory) return;
+    const controller = new AbortController();
+    const params = new URLSearchParams({ type: 'location_update', limit: '500' });
+    if (routeFrom) params.set('from', routeFrom);
+    if (routeTo) params.set('to', routeTo);
+    authenticatedFetch(`/api/vehicles/${routeHistoryVehicleId}/events?${params}`, { signal: controller.signal })
+      .then(async (response) => {
+        if (!response.ok) throw new Error(`Erro ${response.status}`);
+        const { events } = (await response.json()) as { events: RouteEvent[] };
+        setRoutePoints(events.flatMap((event): RoutePoint[] => event.location ? [{
+          id: String(event.id),
           vehicleId: routeHistoryVehicleId,
-          lat: vehicle.lat + latOffset * i,
-          lng: vehicle.lng + lngOffset * i,
-          speed: Math.floor(Math.random() * 80),
-          heading: Math.floor(Math.random() * 360),
-          timestamp,
-          ignition: i < 20 || i > 40,
-          event,
-        });
-      }
-      
-      setRoutePoints(mockRoutePoints);
-    } else {
-      setRoutePoints([]);
-    }
-  }, [routeHistoryVehicleId, vehiclesState, showRouteHistory]);
+          lat: event.location.lat,
+          lng: event.location.lng,
+          speed: event.speed ?? 0,
+          heading: event.heading ?? 0,
+          timestamp: event.timestamp,
+        }] : []).reverse());
+      })
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted) console.error('Erro ao carregar histórico de rota:', error);
+      });
+    return () => controller.abort();
+  }, [routeHistoryVehicleId, showRouteHistory, routeFrom, routeTo]);
 
   // Função para lidar com o clique em um marcador de veículo
   const handleMarkerClick = useCallback((vehicle: VehiclePosition) => {

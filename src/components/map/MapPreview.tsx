@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import { useVehicles } from '@/lib/vehicles-client';
-import { Truck, MapPin } from 'lucide-react';
+import { Truck } from 'lucide-react';
 
 /**
  * Componente leve para exibir uma prévia do mapa sem carregar o iframe completo
@@ -10,22 +10,23 @@ import { Truck, MapPin } from 'lucide-react';
  */
 export default function MapPreview() {
   const { vehicles } = useVehicles();
-  const [vehiclesInView, setVehiclesInView] = useState(0);
+  const vehiclesInMovement = vehicles.filter((vehicle) => (vehicle.speed ?? 0) > 0).length;
 
-  // Simular contagem de veículos em movimento
-  useEffect(() => {
-    if (vehicles && vehicles.length) {
-      // Calcular veículos em movimento (simulação)
-      const inMovement = vehicles.filter(v => (v.speed ?? 0) > 0).length;
-      setVehiclesInView(inMovement);
-    }
-  }, [vehicles]);
+  // Posição relativa entre os veículos exibidos, enquadrada pela área que eles ocupam
+  const located = vehicles.filter((vehicle) => vehicle.last_position).slice(0, 20);
+  const lats = located.map((vehicle) => vehicle.last_position!.lat);
+  const lngs = located.map((vehicle) => vehicle.last_position!.lng);
+  const share = (value: number, all: number[]) => {
+    const min = Math.min(...all);
+    const range = Math.max(...all) - min;
+    return range === 0 ? 0.5 : (value - min) / range;
+  };
 
   return (
     <div className="w-full h-full bg-blue-100 dark:bg-blue-900/20 rounded-lg flex flex-col relative overflow-hidden">
       {/* Mapa estilizado minimalista */}
       <div className="w-full h-full bg-[#e8f0f8] dark:bg-[#0a2040] relative p-4">
-        {/* Simulação estilizada de mapa */}
+        {/* Grade de fundo */}
         <div className="absolute inset-0">
           {/* Linhas horizontais */}
           <div className="w-full h-px bg-blue-200 dark:bg-blue-700/30 absolute top-1/4"></div>
@@ -38,14 +39,16 @@ export default function MapPreview() {
           <div className="h-full w-px bg-blue-200 dark:bg-blue-700/30 absolute left-3/4"></div>
         </div>
         
-        {/* Posicionamento aleatório para pontos de veículos */}
-        {vehicles.slice(0, 5).map((vehicle, index) => (
+        {located.length === 0 && (
+          <p className="relative text-center text-sm text-gray-600 dark:text-gray-300">Nenhum veículo com posição registrada</p>
+        )}
+        {located.map((vehicle) => (
           <div 
-            key={index}
+            key={vehicle.id}
             className="absolute transform -translate-x-1/2 -translate-y-1/2"
             style={{ 
-              left: `${20 + Math.random() * 60}%`, 
-              top: `${20 + Math.random() * 60}%`,
+              left: `${15 + share(vehicle.last_position!.lng, lngs) * 70}%`, 
+              top: `${75 - share(vehicle.last_position!.lat, lats) * 60}%`,
               zIndex: 2
             }}
           >
@@ -58,15 +61,6 @@ export default function MapPreview() {
           </div>
         ))}
         
-        {/* Pontos de geocerca */}
-        <div 
-          className="absolute bg-red-200 dark:bg-red-900/20 border-2 border-red-400 dark:border-red-700 rounded-full w-16 h-16 transform -translate-x-1/2 -translate-y-1/2"
-          style={{ left: '70%', top: '30%' }}
-        >
-          <div className="absolute inset-0 flex items-center justify-center">
-            <MapPin className="text-red-500 h-5 w-5" />
-          </div>
-        </div>
       </div>
       
       {/* Informações do rodapé */}
@@ -76,7 +70,7 @@ export default function MapPreview() {
             <span className="font-medium">{vehicles.length}</span> veículos monitorados
           </span>
           <span>
-            <span className="font-medium text-green-600 dark:text-green-400">{vehiclesInView}</span> em movimento
+            <span className="font-medium text-green-600 dark:text-green-400">{vehiclesInMovement}</span> em movimento
           </span>
         </div>
       </div>

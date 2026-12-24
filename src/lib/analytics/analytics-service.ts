@@ -3,9 +3,9 @@
  * @description Serviço responsável por calcular métricas, gerar insights e fornecer dados para o dashboard
  */
 
-import { db } from '@/lib/database';
+import { db, getDbPool } from '@/lib/database';
 import { vehicles, trips, alerts } from '@/lib/schema';
-import { eq, and, gte } from 'drizzle-orm';
+import { eq, and, gte, inArray } from 'drizzle-orm';
 import {
   FleetMetrics,
   UsageMetrics,
@@ -13,7 +13,6 @@ import {
   AnalyticsInsight,
   AnalyticsAlert,
   TimeSeries,
-  MetricValue,
   DashboardConfig
 } from '@/types/analytics';
 
@@ -32,7 +31,12 @@ export class AnalyticsService {
       });
 
       const totalVehicles = userVehicles.length;
-      const activeVehicles = userVehicles.filter(v => v.status === 'active').length;
+      // A relação `status` encobre a coluna de mesmo nome na consulta acima
+      const activeVehicles = (await db.query.vehicles.findMany({
+        where: and(eq(vehicles.userId, userId), eq(vehicles.status, 'active')),
+        columns: { id: true }
+      })).length;
+      const userVehicleIds = userVehicles.map(v => v.id);
 
       // Considerar online se atualizado nos últimos 15 minutos
       const now = new Date();
@@ -48,16 +52,9 @@ export class AnalyticsService {
       const todayStart = new Date();
       todayStart.setHours(0, 0, 0, 0);
 
-      const todaysTrips = await db.query.trips.findMany({
-        where: and(
-          gte(trips.startTime, todayStart),
-          // Filtro por veículos do usuário seria ideal aqui, mas precisaria de join ou filtro prévio
-        )
+      const userTrips = userVehicleIds.length === 0 ? [] : await db.query.trips.findMany({
+        where: and(gte(trips.startTime, todayStart), inArray(trips.vehicleId, userVehicleIds))
       });
-
-      // Filtrar trips apenas dos veículos do usuário
-      const userVehicleIds = new Set(userVehicles.map(v => v.id));
-      const userTrips = todaysTrips.filter(t => userVehicleIds.has(t.vehicleId));
 
       const totalDistance = userTrips.reduce((sum, t) => sum + (t.distance || 0), 0);
       const fuelConsumption = totalDistance * 0.08; // Estimativa 8L/100km
@@ -68,9 +65,6 @@ export class AnalyticsService {
         ? movingVehicles.reduce((sum, v) => sum + (v.status?.speed || 0), 0) / movingVehicles.length
         : 0;
 
-      // Alertas de manutenção (simulado por enquanto, pois não temos tabela de manutenção no schema visto)
-      const maintenanceAlertsCount = 0;
-
       return {
         totalVehicles: { value: totalVehicles, unit: 'veículos' },
         activeVehicles: { value: activeVehicles, unit: 'veículos' },
@@ -78,8 +72,7 @@ export class AnalyticsService {
         offlineVehicles: { value: offlineVehicles, unit: 'veículos' },
         averageSpeed: { value: Math.round(averageSpeed), unit: 'km/h' },
         totalDistance: { value: Math.round(totalDistance), unit: 'km' },
-        fuelConsumption: { value: Math.round(fuelConsumption), unit: 'L' },
-        maintenanceAlerts: { value: maintenanceAlertsCount, unit: 'alertas' }
+        fuelConsumption: { value: Math.round(fuelConsumption), unit: 'L' }
       };
     } catch (error) {
       console.error('Erro ao calcular métricas da frota:', error);
@@ -92,47 +85,48 @@ export class AnalyticsService {
    */
   async getUsageMetrics(userId: string, filters?: DashboardConfig['filters']): Promise<UsageMetrics> {
     try {
-      // Implementação simplificada usando dados reais onde possível
-      const dailyActiveVehicles: TimeSeries = {
-        name: 'Veículos Ativos Diários',
-        data: []
-      };
+      const pool = getDbPool();
+      const [daily, weekly, monthly, speeds] = await Promise.all([
+        pool.query(
+          `SELECT to_char(date_trunc('day', t.start_time), 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS bucket, count(DISTINCT t.vehicle_id)::int AS value
+           FROM trips t JOIN vehicles v ON v.id = t.vehicle_id
+           WHERE v.user_id = $1 AND t.start_time >= CURRENT_DATE - 6 GROUP BY 1 ORDER BY 1`,
+          [userId]
+        ),
+        pool.query(
+          `SELECT to_char(date_trunc('week', t.start_time), 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS bucket, round(sum(t.distance)::numeric, 1)::float AS value
+           FROM trips t JOIN vehicles v ON v.id = t.vehicle_id
+           WHERE v.user_id = $1 AND t.start_time >= date_trunc('week', CURRENT_DATE) - interval '7 weeks' GROUP BY 1 ORDER BY 1`,
+          [userId]
+        ),
+        pool.query(
+          `SELECT to_char(date_trunc('month', t.start_time), 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS bucket, round(sum(t.fuel_consumed)::numeric, 1)::float AS value
+           FROM trips t JOIN vehicles v ON v.id = t.vehicle_id
+           WHERE v.user_id = $1 AND t.fuel_consumed IS NOT NULL
+             AND t.start_time >= date_trunc('month', CURRENT_DATE) - interval '5 months' GROUP BY 1 ORDER BY 1`,
+          [userId]
+        ),
+        pool.query(
+          `SELECT width_bucket(t.max_speed::float8, ARRAY[31, 61, 91, 121]::float8[])::int AS bucket, count(*)::int AS value
+           FROM trips t JOIN vehicles v ON v.id = t.vehicle_id
+           WHERE v.user_id = $1 AND t.start_time >= CURRENT_DATE - 29 AND t.max_speed IS NOT NULL GROUP BY 1`,
+          [userId]
+        ),
+      ]);
+      const series = (rows: Array<{ bucket: string; value: number }>) =>
+        rows.map(({ bucket, value }) => ({ timestamp: bucket, value }));
 
-      const weeklyDistance: TimeSeries = {
-        name: 'Distância Semanal',
-        data: [],
-        unit: 'km'
-      };
+      const dailyActiveVehicles: TimeSeries = { name: 'Veículos Ativos Diários', data: series(daily.rows) };
+      const weeklyDistance: TimeSeries = { name: 'Distância Semanal', data: series(weekly.rows), unit: 'km' };
+      const monthlyFuelConsumption: TimeSeries = { name: 'Consumo Mensal de Combustível', data: series(monthly.rows), unit: 'L' };
 
-      const monthlyFuelConsumption: TimeSeries = {
-        name: 'Consumo Mensal de Combustível',
-        data: [],
-        unit: 'L'
-      };
+      // Viagens dos últimos 30 dias por faixa de velocidade máxima
+      const speedDistribution = { ranges: ['0-30', '31-60', '61-90', '91-120', '120+'], values: [0, 0, 0, 0, 0] };
+      for (const { bucket, value } of speeds.rows as Array<{ bucket: number; value: number }>) {
+        speedDistribution.values[bucket] = value;
+      }
 
-      const speedDistribution = {
-        ranges: ['0-30', '31-60', '61-90', '91-120', '120+'],
-        values: [0, 0, 0, 0, 0]
-      };
-
-      const routeEfficiency: MetricValue = {
-        value: 85, // Mockado por enquanto
-        unit: '%'
-      };
-
-      const idleTime: MetricValue = {
-        value: 0,
-        unit: 'horas'
-      };
-
-      return {
-        dailyActiveVehicles,
-        weeklyDistance,
-        monthlyFuelConsumption,
-        speedDistribution,
-        routeEfficiency,
-        idleTime
-      };
+      return { dailyActiveVehicles, weeklyDistance, monthlyFuelConsumption, speedDistribution };
     } catch (error) {
       console.error('Erro ao calcular métricas de utilização:', error);
       throw error;
@@ -144,18 +138,11 @@ export class AnalyticsService {
    */
   async getSecurityMetrics(userId: string, filters?: DashboardConfig['filters']): Promise<SecurityMetrics> {
     try {
-      // Buscar alertas recentes
-      const recentAlerts = await db.query.alerts.findMany({
-        where: eq(alerts.isResolved, false), // Exemplo
-        with: {
-          vehicle: true
-        },
-        limit: 100
+      const userVehicles = await db.query.vehicles.findMany({ where: eq(vehicles.userId, userId), columns: { id: true } });
+      const recentAlerts = userVehicles.length === 0 ? [] : await db.query.alerts.findMany({
+        where: and(inArray(alerts.vehicleId, userVehicles.map(v => v.id)), eq(alerts.isResolved, false)),
+        columns: { type: true }
       });
-
-      // Filtrar alertas do usuário (se não houver filtro direto na query)
-      // Assumindo que alerts tem vehicleId e vehicles tem userId
-      // Melhor seria fazer join, mas Drizzle query builder facilita assim:
 
       // Contagem por tipo
       const speedingViolations = recentAlerts.filter(a => a.type === 'speed').length;
@@ -171,7 +158,6 @@ export class AnalyticsService {
         geofenceViolations: { value: geofenceViolations, unit: 'violações' },
         unauthorizedAccess: { value: unauthorizedAccess, unit: 'eventos' },
         emergencyAlerts: { value: emergencyAlerts, unit: 'alertas' },
-        maintenanceOverdue: { value: 0, unit: 'veículos' },
         riskScore: { value: riskScore, unit: 'pontos' }
       };
     } catch (error) {
@@ -216,31 +202,38 @@ export class AnalyticsService {
       ]);
 
       const generatedAt = new Date();
-      let content: string;
+      let content: Buffer;
       let mimeType: string;
 
       if (format === 'json') {
-        content = JSON.stringify(
+        content = Buffer.from(JSON.stringify(
           { type, generatedAt: generatedAt.toISOString(), metrics: { fleet, usage, security } },
           null,
           2
-        );
-        mimeType = 'application/json';
+        ), 'utf-8');
+        mimeType = 'application/json;charset=utf-8';
       } else {
-        // CSV também é usado como fallback para 'excel' (sem dependência de xlsx)
-        const rows: string[] = ['secao,metrica,valor,unidade'];
+        const rows: string[][] = [['secao', 'metrica', 'valor', 'unidade']];
         const appendMetrics = (section: string, metrics: FleetMetrics | SecurityMetrics) => {
           for (const [name, metric] of Object.entries(metrics)) {
-            rows.push(`${section},${name},${metric.value},${metric.unit}`);
+            rows.push([section, name, String(metric.value), metric.unit]);
           }
         };
         appendMetrics('frota', fleet);
         appendMetrics('seguranca', security);
-        content = rows.join('\n');
-        mimeType = 'text/csv';
+        if (format === 'excel') {
+          const XLSX = await import('xlsx');
+          const book = XLSX.utils.book_new();
+          XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet(rows), 'Métricas');
+          content = XLSX.write(book, { type: 'buffer', bookType: 'xlsx' }) as Buffer;
+          mimeType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+        } else {
+          content = Buffer.from(rows.map(row => row.join(',')).join('\n'), 'utf-8');
+          mimeType = 'text/csv;charset=utf-8';
+        }
       }
 
-      const downloadUrl = `data:${mimeType};charset=utf-8;base64,${Buffer.from(content, 'utf-8').toString('base64')}`;
+      const downloadUrl = `data:${mimeType};base64,${content.toString('base64')}`;
       const expiresAt = new Date(generatedAt.getTime() + 24 * 60 * 60 * 1000).toISOString();
 
       return {

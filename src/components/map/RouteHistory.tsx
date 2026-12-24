@@ -10,7 +10,7 @@ export interface RoutePoint {
   speed: number;
   heading: number;
   timestamp: string;
-  ignition: boolean;
+  ignition?: boolean;
   event?: string;
 }
 
@@ -513,7 +513,7 @@ const RouteHistory: React.FC<RouteHistoryProps> = ({
               <strong>Velocidade:</strong> {selectedPoint.speed} km/h
             </p>
             <p className="text-sm text-gray-600 dark:text-gray-300 mb-1">
-              <strong>Ignição:</strong> {selectedPoint.ignition ? 'Ligada' : 'Desligada'}
+              <strong>Ignição:</strong> {selectedPoint.ignition === undefined ? 'Não informada' : selectedPoint.ignition ? 'Ligada' : 'Desligada'}
             </p>
             <p className="text-sm text-gray-600 dark:text-gray-300">
               <strong>Coordenadas:</strong> {selectedPoint.lat.toFixed(6)}, {selectedPoint.lng.toFixed(6)}

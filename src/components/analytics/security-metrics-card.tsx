@@ -16,9 +16,7 @@ import {
   MapPin, 
   Gauge, 
   Lock,
-  CheckCircle,
-  XCircle,
-  Clock
+  CheckCircle
 } from 'lucide-react';
 import { SecurityMetrics } from '@/types/analytics';
 import { cn } from '@/lib/utils';
@@ -231,53 +229,6 @@ export function SecurityMetricsCard({ data, loading, className }: SecurityMetric
           </CardContent>
         </Card>
       </div>
-
-      {/* Maintenance Overdue */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center space-x-2">
-            <Clock className="h-5 w-5 text-orange-600" />
-            <span>Manutenção em Atraso</span>
-          </CardTitle>
-          <CardDescription>
-            Veículos que precisam de manutenção urgente
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="flex items-center justify-between">
-            <div className="space-y-1">
-              <div className="text-2xl font-bold text-orange-600">
-                {data.maintenanceOverdue?.value || 0}
-              </div>
-              <div className="text-sm text-muted-foreground">
-                veículos em atraso
-              </div>
-            </div>
-            
-            {(data.maintenanceOverdue?.value || 0) === 0 ? (
-              <div className="flex items-center space-x-2 text-green-600">
-                <CheckCircle className="h-5 w-5" />
-                <span className="text-sm font-medium">Em dia</span>
-              </div>
-            ) : (
-              <div className="flex items-center space-x-2 text-orange-600">
-                <XCircle className="h-5 w-5" />
-                <span className="text-sm font-medium">Atenção</span>
-              </div>
-            )}
-          </div>
-          
-          {(data.maintenanceOverdue?.value || 0) > 0 && (
-            <Alert className="mt-4">
-              <Clock className="h-4 w-4" />
-              <AlertDescription>
-                {data.maintenanceOverdue?.value} veículo(s) com manutenção em atraso. 
-                Agende as manutenções para evitar problemas.
-              </AlertDescription>
-            </Alert>
-          )}
-        </CardContent>
-      </Card>
 
       {/* Security Summary */}
       <Card>

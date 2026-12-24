@@ -4,6 +4,7 @@
  */
 
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { authenticatedFetch } from '@/lib/auth/auth-context';
 import {
   FleetMetrics,
   UsageMetrics,
@@ -102,7 +103,7 @@ export function useAnalyticsDashboard(
         params.append('filters', JSON.stringify(currentFilters));
       }
 
-      const response = await fetch(`/api/analytics/metrics?${params}`, {
+      const response = await authenticatedFetch(`/api/analytics/metrics?${params}`, {
         signal: abortControllerRef.current.signal
       });
 
@@ -135,7 +136,7 @@ export function useAnalyticsDashboard(
    */
   const fetchConfig = useCallback(async () => {
     try {
-      const response = await fetch('/api/analytics/dashboard/config');
+      const response = await authenticatedFetch('/api/analytics/dashboard/config');
       
       if (!response.ok) {
         throw new Error(`Erro ${response.status}: ${response.statusText}`);
@@ -169,7 +170,7 @@ export function useAnalyticsDashboard(
    */
   const updateConfig = useCallback(async (newConfig: DashboardConfig) => {
     try {
-      const response = await fetch('/api/analytics/dashboard/config', {
+      const response = await authenticatedFetch('/api/analytics/dashboard/config', {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json'
@@ -203,7 +204,7 @@ export function useAnalyticsDashboard(
     format: 'csv' | 'excel' | 'json'
   ): Promise<string> => {
     try {
-      const response = await fetch('/api/analytics/export', {
+      const response = await authenticatedFetch('/api/analytics/export', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json'
@@ -238,7 +239,7 @@ export function useAnalyticsDashboard(
    */
   const checkAlerts = useCallback(async (thresholds: Record<string, number>): Promise<AnalyticsAlert[]> => {
     try {
-      const response = await fetch('/api/analytics/alerts/check', {
+      const response = await authenticatedFetch('/api/analytics/alerts/check', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json'

@@ -27,11 +27,13 @@ describe('AnalyticsService', () => {
 
     describe('getFleetMetrics', () => {
         it('should calculate fleet metrics correctly', async () => {
-            // Mock vehicles
-            (db.query.vehicles.findMany as jest.Mock).mockResolvedValue([
-                { id: 1, status: 'active', status_data: { lastUpdate: new Date().toISOString() } },
-                { id: 2, status: 'inactive', status_data: { lastUpdate: new Date(Date.now() - 10000000).toISOString() } },
-            ]);
+            // A relação `status` (vehicle_status) encobre a coluna: os ativos vêm de outra consulta
+            (db.query.vehicles.findMany as jest.Mock)
+                .mockResolvedValueOnce([
+                    { id: 1, status: { lastUpdate: new Date() } },
+                    { id: 2, status: { lastUpdate: new Date(Date.now() - 10000000) } },
+                ])
+                .mockResolvedValueOnce([{ id: 1 }]);
 
             // Mock trips
             (db.query.trips.findMany as jest.Mock).mockResolvedValue([
@@ -43,12 +45,14 @@ describe('AnalyticsService', () => {
 
             expect(result.totalVehicles.value).toBe(2);
             expect(result.activeVehicles.value).toBe(1);
+            expect(result.onlineVehicles.value).toBe(1);
             expect(result.totalDistance.value).toBe(150);
         });
     });
 
     describe('getSecurityMetrics', () => {
         it('should calculate security metrics correctly', async () => {
+            (db.query.vehicles.findMany as jest.Mock).mockResolvedValue([{ id: 1 }]);
             // Mock alerts
             (db.query.alerts.findMany as jest.Mock).mockResolvedValue([
                 { type: 'speed', isResolved: false },
@@ -62,6 +66,16 @@ describe('AnalyticsService', () => {
             expect(result.geofenceViolations.value).toBe(1);
             // Score: 100 - (3 * 5) = 85
             expect(result.riskScore.value).toBe(85);
+        });
+
+        it('does not count alerts from other users when the user has no vehicles', async () => {
+            (db.query.vehicles.findMany as jest.Mock).mockResolvedValue([]);
+            (db.query.alerts.findMany as jest.Mock).mockResolvedValue([{ type: 'speed' }]);
+
+            const result = await analyticsService.getSecurityMetrics(mockUserId);
+
+            expect(result.speedingViolations.value).toBe(0);
+            expect(db.query.alerts.findMany).not.toHaveBeenCalled();
         });
     });
 });
