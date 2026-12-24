@@ -21,7 +21,7 @@ export interface AuthResponse {
 export class AuthService {
   static async signUp(email: string, password: string, name: string): Promise<AuthResponse> {
     // Verificar se usuário já existe
-    const existingUser = await db.select().from(users).where(eq(users.email, email)).limit(1);
+    const existingUser = await db.select().from(users).where(eq(users.email, email.toLowerCase().trim())).limit(1);
     if (existingUser.length > 0) {
       throw new Error('Usuário já existe com este email');
     }
@@ -100,12 +100,18 @@ export class AuthService {
 
   static async verifyToken(token: string): Promise<AuthUser> {
     try {
-      const decoded = jwt.verify(token, getJwtSecret()) as { id: string };
+      const decoded = jwt.verify(token, getJwtSecret()) as { id: string; iat?: number };
       
       // Buscar usuário atualizado
       const [user] = await db.select().from(users).where(eq(users.id, decoded.id)).limit(1);
       if (!user) {
         throw new Error('Usuário não encontrado');
+      }
+
+      // Token emitido antes da última troca de senha não vale mais (iat tem precisão de segundos)
+      const passwordChangedAt = user.passwordChangedAt ? Math.floor(user.passwordChangedAt.getTime() / 1000) : 0;
+      if ((decoded.iat ?? 0) < passwordChangedAt) {
+        throw new Error('Token expirado');
       }
 
       return {
@@ -136,7 +142,7 @@ export class AuthService {
     return this.generateToken(currentUser);
   }
 
-  static async updatePassword(userId: string, currentPassword: string, newPassword: string): Promise<void> {
+  static async updatePassword(userId: string, currentPassword: string, newPassword: string): Promise<string> {
     // Buscar usuário
     const [user] = await db.select().from(users).where(eq(users.id, userId)).limit(1);
     if (!user) {
@@ -157,13 +163,16 @@ export class AuthService {
     // Hash da nova senha
     const newPasswordHash = await bcrypt.hash(newPassword, 12);
 
-    // Atualizar senha
+    // Atualizar senha e encerrar as demais sessões; a atual recebe um novo token
     await db.update(users)
       .set({ 
         passwordHash: newPasswordHash,
+        passwordChangedAt: new Date(),
         updatedAt: new Date(),
       })
       .where(eq(users.id, userId));
+
+    return this.generateToken(user);
   }
 
   static async getUserById(userId: string): Promise<AuthUser | null> {

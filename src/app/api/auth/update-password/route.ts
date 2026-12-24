@@ -32,8 +32,9 @@ export async function POST(request: NextRequest) {
     }
 
     // Atualizar senha (valida a senha atual internamente)
+    let token: string;
     try {
-      await AuthService.updatePassword(user.id, currentPassword, newPassword);
+      token = await AuthService.updatePassword(user.id, currentPassword, newPassword);
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Erro interno do servidor';
       if (message === 'Senha atual incorreta') {
@@ -54,6 +55,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({
       success: true,
       message: 'Senha atualizada com sucesso',
+      token,
     });
   } catch (error) {
     console.error('Erro ao atualizar senha:', error);

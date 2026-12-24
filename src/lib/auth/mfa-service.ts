@@ -5,8 +5,7 @@ import QRCode from 'qrcode';
 import jwt from 'jsonwebtoken';
 import { getJwtSecret } from '@/lib/env';
 
-// Contratos alinhados com os consumidores reais
-// (src/app/api/mfa/route.ts e src/components/auth/mfa-settings.tsx)
+// Sem consumidor em rota: MFA está fora do ciclo atual (openspec/ROADMAP.md)
 export interface MFASetupRequest {
   provider: 'sms' | 'totp' | 'email';
   phone?: string;

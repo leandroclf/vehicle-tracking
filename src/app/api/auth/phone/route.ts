@@ -15,17 +15,16 @@ const verifyOTPSchema = z.object({
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const { phone } = sendOTPSchema.parse(body);
+    sendOTPSchema.parse(body);
 
-    // Não há provedor de SMS nem tabela de OTP no schema atual.
-    // Mantém o comportamento do baseline: aceita a solicitação sem envio real.
-    return NextResponse.json({
-      success: true,
-      message: 'Código de verificação enviado via SMS',
-      data: {
-        phone: phone
-      }
-    });
+    // Não há provedor de SMS: nenhum código é enviado
+    return NextResponse.json(
+      {
+        success: false,
+        error: 'Autenticação por SMS não é suportada nesta versão'
+      },
+      { status: 501 }
+    );
   } catch (error) {
     console.error('Erro na API de phone auth:', error);
 

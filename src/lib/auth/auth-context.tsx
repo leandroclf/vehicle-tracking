@@ -214,6 +214,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         throw new Error(await extractErrorMessage(response, 'Erro ao atualizar senha'));
       }
 
+      // As sessões anteriores à troca deixam de valer; esta segue com o novo token
+      const data = (await response.json()) as { token?: string };
+      if (data.token) {
+        localStorage.setItem(TOKEN_KEY, data.token);
+        setToken(data.token);
+      }
+
       toast.success('Senha atualizada com sucesso!');
     } catch (error: any) {
       toast.error(error.message || 'Erro ao atualizar senha');
@@ -229,6 +236,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!token) return;
 
       const userData = await AuthClientService.verifyToken(token);
+      setToken(token);
       setUser(userData);
     } catch (error) {
       console.error('Erro ao atualizar dados do usuário:', error);
