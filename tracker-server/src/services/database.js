@@ -1,64 +1,33 @@
-/* eslint-disable @typescript-eslint/no-require-imports */
 const { Pool } = require('pg');
 
-class DatabaseService {
-    constructor() {
-        this.pool = null;
-    }
+/** Acesso ao PostgreSQL com consultas avulsas e transações. */
+function createDatabase(connectionString, logger) {
+  if (!connectionString) throw new Error('DATABASE_URL não configurada');
+  const pool = new Pool({ connectionString, max: 20, idleTimeoutMillis: 30000, connectionTimeoutMillis: 5000 });
+  pool.on('error', (error) => logger.error(`Conexão ociosa com o banco falhou: ${error.message}`));
 
-    static getInstance() {
-        if (!DatabaseService.instance) {
-            DatabaseService.instance = new DatabaseService();
-            DatabaseService.instance.initialize();
-        }
-        return DatabaseService.instance;
-    }
+  return {
+    query: (text, params) => pool.query(text, params),
 
-    initialize() {
-        const connectionString = process.env.DATABASE_URL;
+    async transaction(work) {
+      const client = await pool.connect();
+      let failure;
+      try {
+        await client.query('BEGIN');
+        const result = await work((text, params) => client.query(text, params));
+        await client.query('COMMIT');
+        return result;
+      } catch (error) {
+        failure = error;
+        await client.query('ROLLBACK').catch(() => {});
+        throw error;
+      } finally {
+        client.release(failure);
+      }
+    },
 
-        if (!connectionString) {
-            console.error('DATABASE_URL não configurada');
-            return;
-        }
-
-        this.pool = new Pool({
-            connectionString,
-            max: 20,
-            idleTimeoutMillis: 30000,
-            connectionTimeoutMillis: 2000,
-        });
-
-        this.pool.on('error', (err) => {
-            console.error('Erro inesperado no pool de conexões:', err);
-        });
-
-        console.log('✅ Conexão com banco de dados PostgreSQL estabelecida');
-    }
-
-    async query(text, params) {
-        if (!this.pool) {
-            throw new Error('Pool de conexões não inicializado');
-        }
-
-        const start = Date.now();
-        try {
-            const res = await this.pool.query(text, params);
-            const duration = Date.now() - start;
-            console.log('Query executada', { text, duration, rows: res.rowCount });
-            return res;
-        } catch (error) {
-            console.error('Erro na query:', { text, error: error.message });
-            throw error;
-        }
-    }
-
-    async close() {
-        if (this.pool) {
-            await this.pool.end();
-            console.log('Pool de conexões fechado');
-        }
-    }
+    close: () => pool.end(),
+  };
 }
 
-module.exports = DatabaseService;
+module.exports = { createDatabase };
