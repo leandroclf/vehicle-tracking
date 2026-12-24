@@ -155,7 +155,7 @@ export class VehiclesService {
             vehicleId: newVehicle.id,
             status: 'offline',
             isMoving: false,
-            lastUpdate: new Date(),
+            lastUpdate: null, // preenchido na primeira transmissão
         });
 
         return newVehicle;

@@ -1,149 +1,72 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { z } from 'zod';
 import { errorResponse } from '@/lib/api-helpers';
 import { verifyAuth } from '@/lib/auth-middleware';
-import { z } from 'zod';
+import { assignVehicle, DriverError, listAssignments, removeAssignment, setDriverVehicles } from '@/lib/drivers/driver-service';
 
-// Esquema para atribuição múltipla de veículos a um motorista
-const bulkAssignmentSchema = z.object({
-  driver_id: z.string().min(1, 'ID do motorista é obrigatório'),
-  vehicle_ids: z.array(z.string().min(1, 'ID do veículo inválido')).min(1, 'É necessário fornecer pelo menos um veículo')
+const idSchema = z.coerce.number().int().positive().max(2147483647);
+const dateSchema = z.string().date('Data deve estar no formato YYYY-MM-DD').optional();
+
+const vehicleSetSchema = z.object({
+  driver_id: idSchema,
+  vehicle_ids: z.array(idSchema).max(200, 'Máximo de 200 veículos por motorista'),
 });
 
-// Esquema para validar atribuição individual de veículo a motorista
 const assignmentSchema = z.object({
-  driver_id: z.string().min(1, 'ID do motorista é obrigatório'),
-  vehicle_id: z.string().min(1, 'ID do veículo é obrigatório'),
-  start_date: z.string()
-    .optional()
-    .refine(val => !val || /^\d{4}-\d{2}-\d{2}$/.test(val), {
-      message: 'Data de início deve estar no formato YYYY-MM-DD',
-    }),
-  end_date: z.string()
-    .optional()
-    .refine(val => !val || /^\d{4}-\d{2}-\d{2}$/.test(val), {
-      message: 'Data de término deve estar no formato YYYY-MM-DD',
-    }),
-  is_primary: z.boolean().optional().default(false)
-}).refine(data => {
-  // Se houver data de término, ela deve ser posterior à data de início
-  if (data.end_date && data.start_date) {
-    return new Date(data.end_date) > new Date(data.start_date);
-  }
-  return true;
-}, {
-  message: 'A data de término deve ser posterior à data de início',
-  path: ['end_date']
+  driver_id: idSchema,
+  vehicle_id: idSchema,
+  start_date: dateSchema,
+  end_date: dateSchema,
+  is_primary: z.boolean().default(false),
+}).refine((data) => !data.end_date || data.end_date >= (data.start_date ?? new Date().toISOString().slice(0, 10)), {
+  message: 'A data de término não pode ser anterior à data de início',
+  path: ['end_date'],
 });
 
-// A atribuição motorista-veículo depende das tabelas `drivers` e
-// `driver_vehicle_assignments`, que não existem no schema canônico
-// (src/lib/schema.ts). Conforme o baseline OpenSpec de production-readiness,
-// caminhos não suportados devem ser explícitos (501) em vez de simular sucesso.
-const NOT_SUPPORTED_MESSAGE = 'Atribuição de veículos a motoristas não é suportada nesta versão';
-
-function notSupportedResponse() {
-  return errorResponse(NOT_SUPPORTED_MESSAGE, undefined, 501);
+async function handle(request: NextRequest, action: (userId: string) => Promise<NextResponse>): Promise<NextResponse> {
+  const auth = await verifyAuth(request);
+  if (!auth.user) return errorResponse(auth.error || 'Não autorizado', undefined, auth.status || 401);
+  try {
+    return await action(auth.user.id);
+  } catch (error) {
+    if (error instanceof DriverError) return errorResponse(error.message, undefined, error.status);
+    if (error instanceof z.ZodError) return errorResponse('Dados inválidos', error.format(), 400);
+    if (error instanceof SyntaxError) return errorResponse('Corpo da requisição inválido', undefined, 400);
+    console.error('Erro na API de vínculos de motoristas:', error);
+    return errorResponse('Erro interno do servidor', undefined, 500);
+  }
 }
 
-// Handler para listar atribuições de veículos (GET)
 export async function GET(request: NextRequest) {
-  try {
-    // Verificar autenticação do usuário
-    const authResult = await verifyAuth(request);
-    if (!authResult.user) {
-      return errorResponse(
-        authResult.error || 'Não autorizado',
-        undefined,
-        authResult.status || 401
-      );
-    }
-
-    // Extrair parâmetros de consulta
-    const url = new URL(request.url);
-    const driverId = url.searchParams.get('driver_id');
-    const vehicleId = url.searchParams.get('vehicle_id');
-
-    if (!driverId && !vehicleId) {
-      return errorResponse('É necessário fornecer driver_id ou vehicle_id');
-    }
-
-    return notSupportedResponse();
-  } catch (error) {
-    console.error('Erro ao processar requisição de atribuições:', error);
-    return errorResponse('Erro interno do servidor', undefined, 500);
-  }
+  return handle(request, async (userId) => {
+    const { searchParams } = new URL(request.url);
+    const driverId = searchParams.get('driver_id');
+    const vehicleId = searchParams.get('vehicle_id');
+    if (!driverId && !vehicleId) return errorResponse('É necessário fornecer driver_id ou vehicle_id');
+    const assignments = await listAssignments(userId, {
+      driverId: driverId ? idSchema.parse(driverId) : undefined,
+      vehicleId: vehicleId ? idSchema.parse(vehicleId) : undefined,
+    });
+    return NextResponse.json({ assignments });
+  });
 }
 
-// Handler para criar atribuição de veículo (POST)
+/** Com vehicle_ids, define o conjunto completo de veículos; com vehicle_id, cria ou ajusta um vínculo. */
 export async function POST(request: NextRequest) {
-  try {
-    // Verificar autenticação do usuário
-    const authResult = await verifyAuth(request);
-    if (!authResult.user) {
-      return errorResponse(
-        authResult.error || 'Não autorizado',
-        undefined,
-        authResult.status || 401
-      );
+  return handle(request, async (userId) => {
+    const body = (await request.json()) as { vehicle_ids?: unknown } | null;
+    if (Array.isArray(body?.vehicle_ids)) {
+      const { driver_id, vehicle_ids } = vehicleSetSchema.parse(body);
+      return NextResponse.json({ driver: await setDriverVehicles(userId, driver_id, vehicle_ids) });
     }
-
-    // Extrair corpo da requisição
-    const body = await request.json() as Record<string, unknown>;
-
-    // Verificar se é uma atribuição múltipla ou individual
-    if (body.vehicle_ids && Array.isArray(body.vehicle_ids)) {
-      // Validar esquema de atribuição múltipla
-      const bulkResult = bulkAssignmentSchema.safeParse(body);
-
-      if (!bulkResult.success) {
-        return errorResponse(
-          'Dados inválidos para atribuição múltipla',
-          bulkResult.error.format()
-        );
-      }
-    } else {
-      // Atribuição individual
-      const assignmentResult = assignmentSchema.safeParse(body);
-
-      if (!assignmentResult.success) {
-        return errorResponse(
-          'Dados inválidos',
-          assignmentResult.error.format()
-        );
-      }
-    }
-
-    return notSupportedResponse();
-  } catch (error) {
-    console.error('Erro ao processar criação de atribuição:', error);
-    return errorResponse('Erro interno do servidor', undefined, 500);
-  }
+    const assignment = await assignVehicle(userId, assignmentSchema.parse(body));
+    return NextResponse.json({ assignment }, { status: 201 });
+  });
 }
 
-// Handler para excluir atribuição (DELETE)
 export async function DELETE(request: NextRequest) {
-  try {
-    // Verificar autenticação do usuário
-    const authResult = await verifyAuth(request);
-    if (!authResult.user) {
-      return errorResponse(
-        authResult.error || 'Não autorizado',
-        undefined,
-        authResult.status || 401
-      );
-    }
-
-    // Extrair ID da atribuição dos parâmetros
-    const url = new URL(request.url);
-    const assignmentId = url.searchParams.get('id');
-
-    if (!assignmentId) {
-      return errorResponse('ID da atribuição é obrigatório');
-    }
-
-    return notSupportedResponse();
-  } catch (error) {
-    console.error('Erro ao processar exclusão de atribuição:', error);
-    return errorResponse('Erro interno do servidor', undefined, 500);
-  }
+  return handle(request, async (userId) => {
+    await removeAssignment(userId, idSchema.parse(new URL(request.url).searchParams.get('id')));
+    return NextResponse.json({ success: true });
+  });
 }

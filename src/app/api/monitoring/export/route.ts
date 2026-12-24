@@ -1,184 +1,79 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { verifyAuth } from '@/lib/auth-middleware';
-import { db } from '@/lib/database';
-import { alerts, events, vehicles } from '@/lib/schema';
-import { and, asc, eq, gte, lte } from 'drizzle-orm';
 import { z } from 'zod';
+import { verifyAuth } from '@/lib/auth-middleware';
+import { getDbPool } from '@/lib/database';
+import { neutralizeFormula, Row, toCsv } from '@/lib/export/tabular';
 
-// Esquema para validar parâmetros de exportação
+const MAX_ROWS = 50000;
+const MAX_PERIOD_MS = 92 * 24 * 60 * 60 * 1000;
+const COLUMNS = ['registro', 'data_hora_utc', 'tipo', 'latitude', 'longitude', 'velocidade_kmh', 'direcao_graus', 'descricao'];
+
 const exportSchema = z.object({
-  vehicle_id: z.string().min(1, 'ID do veículo é obrigatório'),
-  start_date: z.string().min(1, 'Data inicial é obrigatória'),
-  end_date: z.string().min(1, 'Data final é obrigatória'),
+  vehicle_id: z.coerce.number().int().positive().max(2147483647),
+  start_date: z.coerce.date(),
+  end_date: z.coerce.date(),
   format: z.enum(['csv', 'json', 'xlsx']).default('csv'),
-  include_events: z.boolean().optional().default(false),
-  include_alerts: z.boolean().optional().default(false)
-});
+  include_events: z.boolean().default(false),
+  include_alerts: z.boolean().default(false),
+}).refine((data) => data.end_date >= data.start_date, { message: 'A data final deve ser posterior à inicial', path: ['end_date'] })
+  .refine((data) => data.end_date.getTime() - data.start_date.getTime() <= MAX_PERIOD_MS, { message: 'O período máximo é de 92 dias', path: ['end_date'] });
 
-// Handler para exportar dados de monitoramento
+const TIME = (column: string) => `to_char(${column}, 'YYYY-MM-DD"T"HH24:MI:SS"Z"')`;
+
+/** Devolve o arquivo na própria resposta. */
 export async function POST(request: NextRequest) {
   try {
-    // Verificar autenticação do usuário
-    const authResult = await verifyAuth(request);
-    if (!authResult.user) {
-      return NextResponse.json({
-        error: authResult.error || 'Não autorizado'
-      }, { status: authResult.status || 401 });
+    const auth = await verifyAuth(request);
+    if (!auth.user) return NextResponse.json({ error: auth.error || 'Não autorizado' }, { status: auth.status || 401 });
+
+    const parsed = exportSchema.safeParse(await request.json().catch(() => null));
+    if (!parsed.success) {
+      return NextResponse.json({ error: 'Dados inválidos', details: parsed.error.format() }, { status: 400 });
+    }
+    const { vehicle_id, start_date, end_date, format, include_events, include_alerts } = parsed.data;
+
+    const pool = getDbPool();
+    const vehicle = (await pool.query('SELECT id, name, plate FROM vehicles WHERE id = $1 AND user_id = $2', [vehicle_id, auth.user.id])).rows[0];
+    if (!vehicle) return NextResponse.json({ error: 'Veículo não encontrado ou não pertence ao usuário' }, { status: 404 });
+
+    // Uma linha além do limite distingue "coube tudo" de "há mais dados".
+    const { rows } = await pool.query(
+      `SELECT registro, data_hora_utc, tipo, latitude, longitude, velocidade_kmh, direcao_graus, descricao FROM (
+         SELECT CASE WHEN e.type = 'location_update' THEN 'posicao' ELSE 'evento' END AS registro,
+                e.timestamp AS ordem, ${TIME('e.timestamp')} AS data_hora_utc, e.type AS tipo,
+                e.lat AS latitude, e.lng AS longitude, e.speed AS velocidade_kmh, e.heading AS direcao_graus,
+                e.attributes->>'geofence_name' AS descricao
+         FROM events e
+         WHERE e.vehicle_id = $1 AND e.timestamp BETWEEN $2::timestamp AND $3::timestamp
+           AND (e.type = 'location_update' OR $4::boolean)
+         UNION ALL
+         SELECT 'alerta', a.created_at, ${TIME('a.created_at')}, a.type, NULL, NULL, NULL, NULL, concat_ws(': ', a.title, a.message)
+         FROM alerts a
+         WHERE $5::boolean AND a.vehicle_id = $1 AND a.created_at BETWEEN $2::timestamp AND $3::timestamp
+       ) dados ORDER BY ordem LIMIT $6`,
+      [vehicle_id, start_date.toISOString(), end_date.toISOString(), include_events, include_alerts, MAX_ROWS + 1]
+    );
+    if (rows.length > MAX_ROWS) {
+      return NextResponse.json({ error: `O período tem mais de ${MAX_ROWS} registros. Reduza o intervalo.` }, { status: 413 });
     }
 
-    const userId = authResult.user.id;
-
-    // Extrair e validar corpo da requisição
-    const body = await request.json();
-    const validationResult = exportSchema.safeParse(body);
-
-    if (!validationResult.success) {
-      return NextResponse.json({
-        error: 'Dados inválidos',
-        details: validationResult.error.format()
-      }, { status: 400 });
+    const filename = `monitoramento_${vehicle_id}_${start_date.toISOString().slice(0, 10)}_${end_date.toISOString().slice(0, 10)}.${format}`;
+    const headers = { 'Content-Disposition': `attachment; filename="${filename}"`, 'Cache-Control': 'no-store', 'X-Total-Count': String(rows.length) };
+    if (format === 'json') return NextResponse.json({ vehicle, records: rows }, { headers });
+    if (format === 'csv') {
+      return new NextResponse(toCsv(COLUMNS, rows as Row[]), { headers: { ...headers, 'Content-Type': 'text/csv; charset=utf-8' } });
     }
 
-    const exportData = validationResult.data;
-    const vehicleIdNumber = parseInt(exportData.vehicle_id, 10);
-
-    if (Number.isNaN(vehicleIdNumber)) {
-      return NextResponse.json({
-        error: 'Dados inválidos',
-        details: { vehicle_id: 'Deve ser um identificador numérico' }
-      }, { status: 400 });
-    }
-
-    const startDate = new Date(exportData.start_date);
-    const endDate = new Date(exportData.end_date);
-
-    // Verificar se o veículo pertence ao usuário
-    const [vehicleCheck] = await db
-      .select({ id: vehicles.id, name: vehicles.name, plate: vehicles.plate })
-      .from(vehicles)
-      .where(and(
-        eq(vehicles.id, vehicleIdNumber),
-        eq(vehicles.userId, userId)
-      ))
-      .limit(1);
-
-    if (!vehicleCheck) {
-      return NextResponse.json({
-        error: 'Veículo não encontrado ou não pertence ao usuário'
-      }, { status: 404 });
-    }
-
-    // Buscar eventos do veículo no período (histórico de posições vem de events)
-    const periodEvents = await db
-      .select()
-      .from(events)
-      .where(and(
-        eq(events.vehicleId, vehicleIdNumber),
-        gte(events.timestamp, startDate),
-        lte(events.timestamp, endDate)
-      ))
-      .orderBy(asc(events.timestamp));
-
-    // Posições derivadas de eventos com coordenadas
-    const positions = periodEvents
-      .filter(event => event.lat != null && event.lng != null)
-      .map(event => ({
-        vehicle_id: event.vehicleId,
-        lat: event.lat,
-        lng: event.lng,
-        speed: event.speed,
-        heading: event.heading,
-        timestamp: event.timestamp
-      }));
-
-    // Dados para exportação
-    const exportDataResult: {
-      vehicle: typeof vehicleCheck;
-      positions: typeof positions;
-      events?: typeof periodEvents;
-      alerts?: Array<typeof alerts.$inferSelect>;
-    } = {
-      vehicle: vehicleCheck,
-      positions
-    };
-
-    // Incluir eventos se solicitados
-    if (exportData.include_events) {
-      exportDataResult.events = periodEvents;
-    }
-
-    // Buscar alertas se solicitados
-    if (exportData.include_alerts) {
-      exportDataResult.alerts = await db
-        .select()
-        .from(alerts)
-        .where(and(
-          eq(alerts.vehicleId, vehicleIdNumber),
-          gte(alerts.createdAt, startDate),
-          lte(alerts.createdAt, endDate)
-        ))
-        .orderBy(asc(alerts.createdAt));
-    }
-
-    // Gerar identificador único para o arquivo.
-    // Não há tabela de exports no schema, portanto não há persistência do
-    // registro: o identificador gerado também é usado como export_id.
-    const fileId = `${exportData.vehicle_id}_${Date.now()}`;
-
-    return NextResponse.json({
-      success: true,
-      message: 'Exportação iniciada com sucesso',
-      export_id: fileId,
-      file_id: fileId,
-      status: 'processing',
-      format: exportData.format,
-      download_url: `/api/monitoring/export/${fileId}/download`,
-      total_records: {
-        positions: exportDataResult.positions.length,
-        events: exportDataResult.events?.length || 0,
-        alerts: exportDataResult.alerts?.length || 0
-      }
+    const XLSX = await import('xlsx');
+    const table = [COLUMNS, ...(rows as Row[]).map((row) => COLUMNS.map((column) => neutralizeFormula(row[column])))];
+    const book = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet(table), 'Monitoramento');
+    const content = XLSX.write(book, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer;
+    return new NextResponse(content, {
+      headers: { ...headers, 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' },
     });
-
   } catch (error) {
-    console.error('Erro ao processar exportação:', error);
-    return NextResponse.json({
-      error: 'Erro interno do servidor'
-    }, { status: 500 });
-  }
-}
-
-// Handler para verificar status da exportação
-export async function GET(request: NextRequest) {
-  try {
-    // Verificar autenticação do usuário
-    const authResult = await verifyAuth(request);
-    if (!authResult.user) {
-      return NextResponse.json({
-        error: authResult.error || 'Não autorizado'
-      }, { status: authResult.status || 401 });
-    }
-
-    // Extrair ID da exportação da URL
-    const url = new URL(request.url);
-    const exportId = url.searchParams.get('id');
-
-    if (!exportId) {
-      // Não há tabela de exports no schema: sem registros persistidos
-      return NextResponse.json({
-        exports: []
-      });
-    }
-
-    // Sem persistência de exports, nenhum registro pode ser localizado
-    return NextResponse.json({
-      error: 'Exportação não encontrada'
-    }, { status: 404 });
-
-  } catch (error) {
-    console.error('Erro ao verificar status da exportação:', error);
-    return NextResponse.json({
-      error: 'Erro interno do servidor'
-    }, { status: 500 });
+    console.error('Erro ao exportar monitoramento:', error);
+    return NextResponse.json({ error: 'Erro interno do servidor' }, { status: 500 });
   }
 }

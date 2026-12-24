@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/database';
+import { commandDispatchUnavailable } from '@/lib/commands/dispatch';
 import { commands, vehicles } from '@/lib/schema';
 import { verifyAuth } from '@/lib/auth-middleware';
 import { and, count, desc, eq } from 'drizzle-orm';
@@ -68,6 +69,9 @@ export async function POST(request: NextRequest) {
         { status: 404 }
       );
     }
+
+    const unavailable = commandDispatchUnavailable();
+    if (unavailable) return unavailable;
 
     // Gerar token de confirmação se necessário
     let confirmationToken: string | null = null;

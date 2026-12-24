@@ -1,9 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAuth } from '@/lib/auth/auth-middleware';
 import { db } from '@/lib/database';
+import { commandDispatchUnavailable } from '@/lib/commands/dispatch';
 import { commands, vehicles } from '@/lib/schema';
 import { eq, and, desc } from 'drizzle-orm';
 import { z } from 'zod';
+
+// Tipos da tela para os tipos entendidos pelo despachante do tracker
+const DEVICE_COMMAND = {
+  block_engine: 'block_engine',
+  unblock_engine: 'unblock_engine',
+  siren: 'activate_siren',
+  lights: 'flash_lights',
+} as const;
 
 // Esquema para validação do comando
 const commandSchema = z.object({
@@ -14,8 +23,8 @@ const commandSchema = z.object({
 // Esquema para validação de parâmetros de histórico
 const historyQuerySchema = z.object({
   vehicleId: z.coerce.number().int().positive(),
-  limit: z.string().transform(Number).optional().default('10'),
-  offset: z.string().transform(Number).optional().default('0'),
+  limit: z.coerce.number().int().min(1).max(100),
+  offset: z.coerce.number().int().min(0),
 });
 
 // Função para enviar um comando
@@ -66,51 +75,33 @@ export async function POST(request: NextRequest) {
       );
     }
     
-    // Inserir o comando no banco de dados
-    const newCommand = await db
+    const unavailable = commandDispatchUnavailable();
+    if (unavailable) return unavailable;
+
+    // A tabela é a fila do tracker, que atualiza o status com a resposta do dispositivo
+    const [command] = await db
       .insert(commands)
       .values({
         vehicleId,
         userId: user.id,
-        type,
-        status: 'pending',
+        type: DEVICE_COMMAND[type],
+        status: 'sent_to_device',
+        parameters: {},
         sentAt: new Date(),
       })
       .returning();
-      
-    if (newCommand.length === 0) {
-      console.error('Erro ao inserir comando');
-      return NextResponse.json(
-        { error: 'Erro ao processar comando' },
-        { status: 500 }
-      );
-    }
-    
-    const command = newCommand[0];
-    
-    // Aqui você implementaria a lógica para enviar o comando ao dispositivo
-    // Por exemplo, através de uma API de terceiros, MQTT, etc.
-    
-    // Para simplificar, vamos simular que o comando foi enviado com sucesso
-    // Em uma implementação real, você teria uma confirmação do dispositivo
-    
-    // Atualizar o status do comando para "sent"
-    await db
-      .update(commands)
-      .set({ status: 'sent' })
-      .where(eq(commands.id, command.id));
-    
-    return NextResponse.json({ 
-      message: 'Comando enviado com sucesso',
+
+    return NextResponse.json({
+      message: 'Comando na fila de envio ao dispositivo',
       command: {
         id: command.id,
         type: command.type,
-        status: 'sent',
+        status: command.status,
         vehicleId: command.vehicleId,
         sentAt: command.sentAt,
       }
-    });
-    
+    }, { status: 202 });
+
   } catch (error) {
     console.error('Erro ao processar requisição de comando:', error);
     return NextResponse.json(

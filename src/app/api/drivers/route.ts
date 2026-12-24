@@ -1,124 +1,72 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { verifyAuth } from '@/lib/auth-middleware';
 import { z } from 'zod';
 import { errorResponse } from '@/lib/api-helpers';
+import { verifyAuth } from '@/lib/auth-middleware';
+import { createDriver, deleteDriver, DriverError, listDrivers, updateDriver } from '@/lib/drivers/driver-service';
 
-// Esquema para validar dados de motorista
+// O formulário envia string vazia nos campos opcionais não preenchidos.
+const optional = <T extends z.ZodTypeAny>(schema: T) => z.preprocess((value) => (value === '' || value === null ? undefined : value), schema.optional());
+
 const driverSchema = z.object({
-  name: z.string().min(3, 'Nome deve ter pelo menos 3 caracteres').max(100, 'Nome não pode exceder 100 caracteres'),
-  license_number: z
-    .string()
-    .min(9, 'Número da CNH deve ter pelo menos 9 caracteres')
-    .max(11, 'Número da CNH não pode exceder 11 caracteres')
-    .regex(/^[0-9]+$/, 'O número da CNH deve conter apenas dígitos'),
-  license_type: z.enum(['A', 'B', 'C', 'D', 'E', 'AB', 'AC', 'AD', 'AE']).optional(),
-  license_expiry: z.string().optional()
-    .refine(val => !val || /^\d{4}-\d{2}-\d{2}$/.test(val), {
-      message: 'Data de validade deve estar no formato YYYY-MM-DD',
-    }),
-  phone: z.string().optional()
-    .refine(val => !val || /^(\+\d{1,3})?\s?\(?\d{2,3}\)?[\s.-]?\d{4,5}[\s.-]?\d{4}$/.test(val), {
-      message: 'Formato de telefone inválido',
-    }),
-  email: z.string().email('Email inválido').optional(),
+  name: z.string().trim().min(3, 'Nome deve ter pelo menos 3 caracteres').max(100, 'Nome não pode exceder 100 caracteres'),
+  license_number: z.string().regex(/^\d{9,11}$/, 'O número da CNH deve ter de 9 a 11 dígitos'),
+  license_type: optional(z.enum(['A', 'B', 'C', 'D', 'E', 'AB', 'AC', 'AD', 'AE'])),
+  license_expiry: optional(z.string().date('Data de validade deve ser uma data no formato YYYY-MM-DD')),
+  phone: optional(z.string().regex(/^(\+\d{1,3})?\s?\(?\d{2,3}\)?[\s.-]?\d{4,5}[\s.-]?\d{4}$/, 'Formato de telefone inválido')),
+  email: optional(z.string().email('Email inválido')),
   status: z.enum(['active', 'inactive']).default('active'),
-  notes: z.string().max(500, 'Observações não podem exceder 500 caracteres').optional()
+  notes: optional(z.string().max(500, 'Observações não podem exceder 500 caracteres')),
 });
 
-// O cadastro de motoristas depende de uma tabela `drivers` que não existe no
-// schema canônico (src/lib/schema.ts). Conforme o baseline OpenSpec de
-// production-readiness, caminhos não suportados devem ser explícitos (501)
-// em vez de simular sucesso.
-const NOT_SUPPORTED_MESSAGE = 'Gerenciamento de motoristas não é suportado nesta versão';
+const querySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(100).default(10),
+  offset: z.coerce.number().int().min(0).default(0),
+  search: z.string().trim().max(100).optional(),
+  status: z.enum(['active', 'inactive']).optional(),
+});
 
-function notSupportedResponse() {
-  return errorResponse(NOT_SUPPORTED_MESSAGE, undefined, 501);
+const idSchema = z.coerce.number().int().positive().max(2147483647);
+
+async function handle(request: NextRequest, action: (userId: string) => Promise<NextResponse>): Promise<NextResponse> {
+  const auth = await verifyAuth(request);
+  if (!auth.user) return errorResponse(auth.error || 'Não autorizado', undefined, auth.status || 401);
+  try {
+    return await action(auth.user.id);
+  } catch (error) {
+    if (error instanceof DriverError) return errorResponse(error.message, undefined, error.status);
+    if (error instanceof z.ZodError) return errorResponse('Dados inválidos', error.format(), 400);
+    if (error instanceof SyntaxError) return errorResponse('Corpo da requisição inválido', undefined, 400);
+    console.error('Erro na API de motoristas:', error);
+    return errorResponse('Erro interno do servidor', undefined, 500);
+  }
 }
 
-/**
- * GET /api/drivers - Listar motoristas (não suportado: tabela inexistente)
- */
 export async function GET(request: NextRequest) {
-  const authResult = await verifyAuth(request);
-  if (!authResult.user) {
-    return errorResponse(authResult.error || 'Não autorizado', undefined, authResult.status || 401);
-  }
-
-  return notSupportedResponse();
+  return handle(request, async (userId) => {
+    const query = querySchema.parse(Object.fromEntries(new URL(request.url).searchParams.entries()));
+    const { drivers, total } = await listDrivers(userId, query);
+    return NextResponse.json({ drivers, pagination: { total, limit: query.limit, offset: query.offset } });
+  });
 }
 
-/**
- * POST /api/drivers - Criar motorista (não suportado: tabela inexistente)
- */
 export async function POST(request: NextRequest) {
-  const authResult = await verifyAuth(request);
-  if (!authResult.user) {
-    return errorResponse(authResult.error || 'Não autorizado', undefined, authResult.status || 401);
-  }
-
-  // Extrair e validar corpo da requisição
-  const body = await request.json();
-  const validationResult = driverSchema.safeParse(body);
-
-  if (!validationResult.success) {
-    return errorResponse(
-      'Dados inválidos',
-      validationResult.error.format(),
-      400
-    );
-  }
-
-  return notSupportedResponse();
+  return handle(request, async (userId) => {
+    const driver = await createDriver(userId, driverSchema.parse(await request.json()));
+    return NextResponse.json({ driver }, { status: 201 });
+  });
 }
 
-/**
- * PUT /api/drivers - Atualizar motorista (não suportado: tabela inexistente)
- */
 export async function PUT(request: NextRequest) {
-  const authResult = await verifyAuth(request);
-  if (!authResult.user) {
-    return errorResponse(authResult.error || 'Não autorizado', undefined, authResult.status || 401);
-  }
-
-  // Obter ID do motorista
-  const url = new URL(request.url);
-  const driverId = url.searchParams.get('id');
-
-  if (!driverId) {
-    return errorResponse('ID do motorista é obrigatório');
-  }
-
-  // Extrair e validar corpo da requisição
-  const body = await request.json();
-  const validationResult = driverSchema.safeParse(body);
-
-  if (!validationResult.success) {
-    return errorResponse(
-      'Dados inválidos',
-      validationResult.error.format(),
-      400
-    );
-  }
-
-  return notSupportedResponse();
+  return handle(request, async (userId) => {
+    const body = (await request.json()) as { id?: unknown } | null;
+    const id = idSchema.parse(new URL(request.url).searchParams.get('id') ?? body?.id);
+    return NextResponse.json({ driver: await updateDriver(userId, id, driverSchema.parse(body)) });
+  });
 }
 
-/**
- * DELETE /api/drivers - Excluir motorista (não suportado: tabela inexistente)
- */
 export async function DELETE(request: NextRequest) {
-  const authResult = await verifyAuth(request);
-  if (!authResult.user) {
-    return errorResponse(authResult.error || 'Não autorizado', undefined, authResult.status || 401);
-  }
-
-  // Obter ID do motorista
-  const url = new URL(request.url);
-  const driverId = url.searchParams.get('id');
-
-  if (!driverId) {
-    return errorResponse('ID do motorista é obrigatório');
-  }
-
-  return notSupportedResponse();
+  return handle(request, async (userId) => {
+    await deleteDriver(userId, idSchema.parse(new URL(request.url).searchParams.get('id')));
+    return NextResponse.json({ success: true });
+  });
 }

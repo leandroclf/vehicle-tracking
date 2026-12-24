@@ -2,17 +2,18 @@ import { NextRequest, NextResponse } from 'next/server';
 import { verifyAuth } from '@/lib/auth-middleware';
 import { db } from '@/lib/database';
 import { events, vehicles } from '@/lib/schema';
-import { and, asc, count, desc, eq, gte, lte, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gte, lte, ne, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 
 // Esquema para validar parâmetros de consulta
 const querySchema = z.object({
   vehicle_id: z.string().optional(),
   type: z.string().optional(),
-  from: z.string().optional(),
-  to: z.string().optional(),
-  limit: z.string().optional().transform(val => val ? parseInt(val, 10) : 100),
-  offset: z.string().optional().transform(val => val ? parseInt(val, 10) : 0),
+  exclude_positions: z.enum(['true', 'false']).optional(),
+  from: z.string().datetime({ offset: true }).or(z.string().date()).optional(),
+  to: z.string().datetime({ offset: true }).or(z.string().date()).optional(),
+  limit: z.coerce.number().int().min(1).max(500).default(100),
+  offset: z.coerce.number().int().min(0).default(0),
   sort: z.enum(['asc', 'desc']).optional().default('desc')
 });
 
@@ -40,7 +41,7 @@ export async function GET(request: NextRequest) {
       }, { status: 400 });
     }
 
-    const { vehicle_id, type, from, to, limit, offset, sort } = queryResult.data;
+    const { vehicle_id, type, exclude_positions, from, to, limit, offset, sort } = queryResult.data;
 
     // Construir condições da consulta (escopo por usuário via join com vehicles)
     const conditions: SQL[] = [eq(vehicles.userId, userId)];
@@ -58,6 +59,10 @@ export async function GET(request: NextRequest) {
 
     if (type) {
       conditions.push(eq(events.type, type));
+    }
+
+    if (exclude_positions === 'true') {
+      conditions.push(ne(events.type, 'location_update'));
     }
 
     if (from) {
