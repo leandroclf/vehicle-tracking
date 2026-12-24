@@ -85,6 +85,12 @@ export class AuthService {
       throw new Error('Credenciais inválidas');
     }
 
+    // Senha trocada durante a verificação: o token sairia com data posterior à troca
+    const [current] = await db.select({ passwordHash: users.passwordHash }).from(users).where(eq(users.id, user.id)).limit(1);
+    if (current?.passwordHash !== user.passwordHash) {
+      throw new Error('Credenciais inválidas');
+    }
+
     // Gerar token
     const token = this.generateToken(user);
 
@@ -167,10 +173,12 @@ export class AuthService {
     // Atualizar senha e encerrar as demais sessões; a atual recebe um novo token
     const now = new Date().toISOString();
     await withTransaction(async (client) => {
-      await client.query(
-        'UPDATE users SET password_hash = $1, password_changed_at = $2::timestamp, updated_at = $2::timestamp WHERE id = $3',
-        [newPasswordHash, now, userId]
+      // A senha conferida acima pode ter sido trocada durante o cálculo do hash
+      const updated = await client.query(
+        'UPDATE users SET password_hash = $1, password_changed_at = $2::timestamp, updated_at = $2::timestamp WHERE id = $3 AND password_hash = $4 RETURNING id',
+        [newPasswordHash, now, userId, user.passwordHash]
       );
+      if (updated.rows.length === 0) throw new Error('Senha atual incorreta');
       await client.query('DELETE FROM password_reset_tokens WHERE user_id = $1 AND used_at IS NULL', [userId]);
     });
 

@@ -58,6 +58,20 @@ const COMMAND_CONFIG = {
     variant: 'default' as const,
     requiresConfirmation: true
   },
+  block_engine: {
+    label: 'Bloquear Motor',
+    description: 'Corta o motor. Recusado com o veículo em movimento',
+    icon: Lock,
+    variant: 'destructive' as const,
+    requiresConfirmation: true
+  },
+  unblock_engine: {
+    label: 'Desbloquear Motor',
+    description: 'Libera a partida do motor',
+    icon: Unlock,
+    variant: 'default' as const,
+    requiresConfirmation: true
+  },
   activate_siren: {
     label: 'Ativar Sirene',
     description: 'Liga a sirene do veículo',
@@ -95,8 +109,9 @@ const COMMAND_CONFIG = {
   }
 } as const;
 
-// Sem texto padrão nos protocolos do tracker: dependem da instalação elétrica de cada veículo
-const UNAVAILABLE = new Set<string>(['activate_siren', 'deactivate_siren', 'flash_lights']);
+// Fora da lista de envio: sirene e faróis dependem da instalação de cada veículo;
+// bloqueio do motor é o mesmo comando do bloqueio do veículo e aparece apenas no histórico
+const UNAVAILABLE = new Set<string>(['activate_siren', 'deactivate_siren', 'flash_lights', 'block_engine', 'unblock_engine']);
 
 const STATUS_CONFIG = {
   pending_confirmation: { label: 'Pendente', color: 'bg-yellow-500', icon: Clock },

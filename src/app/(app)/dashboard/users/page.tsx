@@ -7,7 +7,7 @@ interface User {
   id: string;
   name: string;
   email: string;
-  role_id?: string;
+  role_id?: string | null;
   roles?: { name: string }[] | { name: string };
 }
 
@@ -132,10 +132,11 @@ const UsersAdminPage = () => {
                     <td className="py-2 px-4">
                       <select
                         className="bg-gray-900 text-white rounded px-2 py-1"
-                        value={user.role_id}
+                        value={user.role_id ?? ''}
                         disabled={updating === user.id}
                         onChange={e => handleRoleChange(user.id, e.target.value)}
                       >
+                        <option value="" disabled>Sem papel</option>
                         {roles.map(role => (
                           <option key={role.id} value={role.id}>{role.name}</option>
                         ))}

@@ -82,6 +82,8 @@ export function useVehicleCommands(): UseVehicleCommandsReturn {
       const commandLabels: Record<CommandType, string> = {
         block_vehicle: 'Bloqueio do veículo',
         unblock_vehicle: 'Desbloqueio do veículo',
+        block_engine: 'Bloqueio do motor',
+        unblock_engine: 'Desbloqueio do motor',
         activate_siren: 'Ativação da sirene',
         deactivate_siren: 'Desativação da sirene',
         flash_lights: 'Piscar faróis',

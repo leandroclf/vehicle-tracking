@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { AuthService } from '@/lib/auth/auth-service';
 import { db, getDbPool } from '@/lib/database';
-import { users } from '@/lib/schema';
-import { count, ilike, or } from 'drizzle-orm';
+import { profiles, users } from '@/lib/schema';
+import { asc, count, eq, ilike, or } from 'drizzle-orm';
 
 /**
  * Verifica se o usuário autenticado é administrador segundo o modelo
@@ -77,8 +77,11 @@ export async function GET(request: NextRequest) {
         emailVerified: users.emailVerified,
         createdAt: users.createdAt,
         updatedAt: users.updatedAt,
+        role_id: profiles.roleId,
       })
-      .from(users);
+      .from(users)
+      .leftJoin(profiles, eq(profiles.id, users.id))
+      .orderBy(asc(users.name), asc(users.id));
 
     const rows = searchCondition
       ? await baseQuery.where(searchCondition).limit(limit).offset(offset)
