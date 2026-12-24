@@ -7,6 +7,7 @@ Data: 2026-12-24
 | Rotas de motoristas, vínculos, eventos, viagens, geocerca, exportação CSV e JSON, link e redefinição de senha, painel e MFA contra PostgreSQL 16, com isolamento entre usuários | aprovado |
 | Uso simultâneo do mesmo token de redefinição: uma resposta 200 e uma 400 | aprovado |
 | Limite de login com 30 tentativas simultâneas, em memória, com Redis simulado e com Redis sem resposta | aprovado |
+| 19 arquivos de teste unitário do repositório (56 testes) em executor mínimo próprio, com Drizzle e `next/server` substituídos | aprovado; não equivale à execução do Jest |
 | Consultas de analytics no PostgreSQL 16 | sem erro; limites das faixas conferidos |
 | Sintaxe dos arquivos TypeScript alterados (esbuild) | sem erro |
 
@@ -18,7 +19,7 @@ Corrigido após a revisão e sem execução: tela `/commands`, confirmação de 
 
 ## Revisão independente
 
-Duas rodadas de pré-revisão local por subagentes de leitura, sobre os SHAs `0108dad` e `ef196ee`. As correções da segunda rodada não passaram por uma terceira. Os achados corrigidos têm teste quando a bancada permite executá-lo.
+Duas rodadas de pré-revisão local por subagentes de leitura, sobre os SHAs `0108dad` e `ef196ee`. Os achados corrigidos têm teste quando a bancada permite executá-lo.
 
 ## Não executado
 

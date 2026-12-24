@@ -32,7 +32,7 @@ Consulte os diretórios `src/app`, `src/lib`, `src/components`, `drizzle`, `migr
 
 O projeto **não tem aceitação de produção**: as validações abaixo são locais e offline, e a validação funcional completa depende de serviços externos.
 
-Baseline local (checks offline do host, sem rede externa, contas ou Docker; não é deploy nem migração):
+Baseline anterior à evolução de dezembro de 2026 (checks offline do host, sem rede externa, contas ou Docker). As mudanças posteriores ainda não passaram por typecheck, Jest nem build; veja os `VALIDATION.md` em `openspec/changes/`:
 
 - `pnpm run typecheck`, `pnpm test` (Jest) e `pnpm run build` passaram, assim como a conformance do contrato do produto e a verificação do lockfile.
 - `next.config.js` mantém `ignoreBuildErrors` e `ignoreDuringBuilds` em `false`; o build não ignora erros de TypeScript nem de ESLint.
@@ -96,5 +96,5 @@ Se a instalação congelada falhar, diagnostique a mensagem de erro: ela pode in
 
 ### Bloqueios conhecidos
 
-- Typecheck, Jest e build passaram na baseline local acima; não há bloqueio conhecido nesses checks.
+- Typecheck, lint, Jest e build precisam ser executados sobre o código atual antes de qualquer implantação.
 - A validação funcional completa requer PostgreSQL/Redis e dados de teste compatíveis com as migrações.
