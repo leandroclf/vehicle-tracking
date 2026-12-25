@@ -14,6 +14,7 @@
 11. **Período no analytics.** A mesma refatoração deixou de aplicar o período em utilização e segurança; ele volta a valer. Veículos, motoristas e rotas nunca foram aplicados nas consultas. A exportação continua aceitando `vehicleIds`, `driverIds` e `regions`; o primeiro passa a ter efeito e os outros dois são declarados como ignorados.
 12. **Menu recolhido e largura da tela.** Se a tela mudar de largura durante a gravação, vale a largura do fim: na tela larga o menu segue a escolha; na pequena ele não muda, e a escolha fica no navegador para a volta à tela larga.
 13. **Estados separados para o menu (provisória, 2026-12-25).** O responsável decidiu que a escolha gravada em Configurações vale quando o navegador volta à tela larga e que o menu em tela pequena é independente. Um único valor servia às duas larguras: o botão em tela pequena trocava a preferência guardada, e a carga em tela pequena podia abrir o menu expandido. Agora há dois valores e só o da tela larga é guardado. A regra do item 12 continua válida.
+14. **Sem sincronização do menu (provisória, 2026-12-25).** O botão da tela larga continua lembrado só no navegador, e a opção da conta não é aplicada em outros dispositivos. A caixa e o menu podem divergir; a tela explica isso. A API não muda.
 
 ## Questões em aberto
 - **Tabela de origem.** A regra antiga lia `vehicle_positions`, ausente do schema atual. Foi mapeada para eventos `location_update`, pela hora de recebimento. Não há prova de que a consulta antiga tenha funcionado em execução.
@@ -21,7 +22,8 @@
 - **Combustível antigo.** A regra não exigia leitura recente, e isso foi mantido.
 - **Unidade do combustível.** O alerta exibe `fuel_level` em %, como a regra antiga. O valor vem dos campos CAN ou OBD do rastreador e a unidade não foi confirmada com um aparelho.
 - **Desempenho.** A verificação e o período filtram por `events.created_at`, sem índice próprio. Medir com volume real antes de criar um.
-- **Botão do menu em tela larga.** Ele guarda o valor só no navegador e não altera a opção em Configurações, que mostra a escolha gravada no servidor. Os dois podem divergir, e a spec não define a sincronia.
+- **Navegador compartilhado.** O valor do menu não é separado por conta nem apagado ao sair. Quem entra depois herda a exibição anterior. Efeito só visual, sem correção (tarefa 4.27).
+- **Gravação integral de preferências.** A tela envia todas as preferências a cada mudança, então uma aba ou um dispositivo com dados antigos pode desfazer mudanças feitas em outro. Enviar só um campo também não serve: a rota preenche os ausentes com o padrão. Vale para todas as preferências, não só para o menu, e segue sem correção (tarefa 4.28).
 - **Insights.** Dependiam da função `analyze_fuel_efficiency` e da tabela `maintenance_schedules`, ausentes do schema. A API mantém o campo vazio e o declara em `unavailable`; a tela não o exibe.
 
 ## Rollback

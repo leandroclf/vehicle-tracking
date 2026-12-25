@@ -23,3 +23,15 @@ Decisão provisória de 2026-12-25: a opção SHALL valer para a tela larga (768
 #### Scenario: Carga em tela pequena
 - **WHEN** a página abre em tela pequena com a tela larga guardada como expandida
 - **THEN** o menu começa recolhido
+
+#### Scenario: Botão do menu em tela larga
+- **WHEN** o menu é aberto ou fechado pelo botão em tela larga
+- **THEN** o navegador guarda a exibição, e a opção da conta em Configurações não muda
+
+#### Scenario: Outro navegador
+- **WHEN** a conta é aberta em outro navegador
+- **THEN** Configurações mostra a opção da conta, e o menu segue o valor guardado naquele navegador ou, sem ele, começa expandido em tela larga
+
+#### Scenario: Aviso na tela
+- **WHEN** a opção é exibida em Configurações
+- **THEN** o texto informa que a mudança vale neste navegador, que o botão altera só a exibição local e que outros navegadores podem diferir

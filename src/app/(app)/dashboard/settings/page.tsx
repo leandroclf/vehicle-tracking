@@ -266,6 +266,7 @@ export default function SettingsPage() {
                         type="checkbox" 
                         id="preferences.sidebar_collapsed"
                         className="h-4 w-4 text-blue-600 border-gray-300 rounded"
+                        aria-describedby="sidebar_collapsed_help"
                         checked={settings.preferences.sidebar_collapsed}
                         onChange={handleInputChange}
                       />
@@ -273,6 +274,10 @@ export default function SettingsPage() {
                         Menu lateral recolhido
                       </span>
                     </label>
+                    <p id="sidebar_collapsed_help" className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+                      Ao mudar esta opção, o menu muda na tela larga deste navegador. O botão do menu altera só a exibição
+                      local, sem mudar a opção da sua conta. Em outros navegadores, o menu pode estar diferente.
+                    </p>
                   </div>
                   
                   <div>
