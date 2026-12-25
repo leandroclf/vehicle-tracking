@@ -35,6 +35,8 @@ Cada item exige uma decisão de produto, um contrato externo ou um equipamento. 
 - Envio de e-mail e SMS: exige escolha de provedor.
 - Autenticação em dois fatores: exige tabelas de fatores, cifragem do segredo TOTP e canal de recuperação. O código em `mfa-service.ts` não tem rota ativa.
 - Seleção de seções na exportação de analytics: o arquivo traz sempre frota e segurança.
+- Agendamento de relatórios e relatórios de consumo, comportamento e eficiência: exigem processo agendado ou dado que os rastreadores não enviam hoje.
+- Efeito das preferências de idioma, unidade, layout e notificação: hoje são apenas gravadas.
 - Previsão do tempo, manutenção e combustível com dados reais: exigem fonte de dados.
 - Recepção UDP: nenhum dispositivo do cadastro atual depende dela.
 - Homologação com rastreador físico.

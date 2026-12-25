@@ -17,11 +17,11 @@ Na stack local: a 11ª tentativa de login com senha errada recebe 429 com o Redi
 
 ## Limitações conhecidas
 
-A data de emissão do token tem precisão de segundos. Um login com a senha antiga concluído no mesmo segundo da troca continua válido até expirar. Fechar essa janela exige incluir a versão da senha no token.
+As preferências de idioma, unidade, página inicial, layout, menu recolhido e mapa são gravadas, mas nenhuma tela as aplica. As opções de notificação por e-mail, SMS e push também são apenas gravadas: não há envio. O tema é aplicado no navegador em que foi escolhido.
 
-O cadastro não tem campo de tipo: todo veículo é gravado como `car`.
+Os relatórios usam dias em UTC. A noite do último dia no horário de Brasília pertence ao dia seguinte.
 
-O cache offline (`src/lib/offline-sync.ts`) não é apagado ao sair. Em navegador compartilhado, dados da conta anterior podem permanecer no armazenamento local. Nenhuma tela os lê.
+Tokens emitidos antes da versão da senha seguem a regra por data, com precisão de segundos, até expirarem.
 
 ## Revisão independente
 
@@ -36,7 +36,18 @@ Três rodadas de pré-revisão local por subagentes de leitura, sobre os SHAs `0
 | Integração com PostgreSQL 16 (`jest.integration.config.js`) | 2 suítes, 33 testes aprovados |
 | Gateway e tracker (`node --test`), com `pg` e `ws` reais | 7 e 34 testes aprovados |
 
+## Correção e nova execução (2026-12-25)
+
+A versão anterior deste documento dava como concluída a remoção de dados simulados. O histórico do veículo, as contagens dos filtros e o detalhe do alerta ainda exibiam valores fictícios, e o fluxo de relatórios pela tela não funcionava. Esses pontos foram corrigidos nesta etapa.
+
+| Verificação | Resultado |
+|---|---|
+| `next build` na imagem, `tsc --noEmit` e `eslint . --max-warnings=0` | sem erro |
+| Jest unitário | 20 suítes, 64 testes aprovados |
+| Integração com PostgreSQL 16 | 2 suítes, 45 testes aprovados |
+| Chrome na stack local, com rastreador simulado: cadastro de veículo e motorista, filtros, histórico, alerta, relatórios em PDF e XLSX, configurações e limpeza ao sair | 22 verificações aprovadas |
+
 ## Não executado
 
 - Rastreador físico.
-- Preenchimento dos formulários de motoristas, geocercas, relatórios e configurações pela tela; as rotas foram testadas.
+- Desenho de geocerca e mapa do Google: exigem chave de API. Sem ela, a tela informa erro ao carregar o mapa.
