@@ -16,3 +16,4 @@
 - [x] 4.14 Token vinculado à versão da senha
 - [x] 4.15 Limpeza do cache offline ao encerrar a sessão
 - [x] 4.16 Roteiro de formulários no navegador
+- [x] 4.17 Preferências preservadas ao recarregar e em gravações seguidas

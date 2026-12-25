@@ -19,6 +19,8 @@ Na stack local: a 11ª tentativa de login com senha errada recebe 429 com o Redi
 
 As preferências de idioma, unidade, página inicial, layout, menu recolhido e mapa são gravadas, mas nenhuma tela as aplica. As opções de notificação por e-mail, SMS e push também são apenas gravadas: não há envio. O tema é aplicado no navegador em que foi escolhido.
 
+Abrir o aplicativo sem rede encerra a sessão, porque o token não pode ser verificado.
+
 Os relatórios usam dias em UTC. A noite do último dia no horário de Brasília pertence ao dia seguinte.
 
 Tokens emitidos antes da versão da senha seguem a regra por data, com precisão de segundos, até expirarem.
@@ -43,9 +45,11 @@ A versão anterior deste documento dava como concluída a remoção de dados sim
 | Verificação | Resultado |
 |---|---|
 | `next build` na imagem, `tsc --noEmit` e `eslint . --max-warnings=0` | sem erro |
-| Jest unitário | 20 suítes, 64 testes aprovados |
-| Integração com PostgreSQL 16 | 2 suítes, 45 testes aprovados |
-| Chrome na stack local, com rastreador simulado: cadastro de veículo e motorista, filtros, histórico, alerta, relatórios em PDF e XLSX, configurações e limpeza ao sair | 22 verificações aprovadas |
+| Jest unitário | 20 suítes, 65 testes aprovados |
+| Integração com PostgreSQL 16 | 2 suítes, 49 testes aprovados |
+| Chrome na stack local, com rastreador simulado: cadastro de veículo e motorista, filtros, histórico, alerta, relatórios em PDF e XLSX, configurações e limpeza ao sair | 24 verificações aprovadas |
+
+A revisão independente do SHA `7007cce`, por subagente de leitura, pediu correções: preferências de notificação que voltavam ao padrão, tela de configurações com dados parciais, gravações concorrentes e casos de borda em relatórios e veículos. Os pontos foram corrigidos com teste, exceto o encerramento da sessão sem rede, registrado como limitação.
 
 ## Não executado
 
