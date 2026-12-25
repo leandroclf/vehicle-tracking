@@ -19,6 +19,9 @@ export interface AuthResponse {
   token: string;
 }
 
+/** Versão da senha gravada no token (claim `pwd`): instante da última troca em ms, 0 se nunca trocada. */
+const passwordVersion = (changedAt: Date | null | undefined) => changedAt?.getTime() ?? 0;
+
 export class AuthService {
   static async signUp(email: string, password: string, name: string): Promise<AuthResponse> {
     // Verificar se usuário já existe
@@ -107,7 +110,7 @@ export class AuthService {
 
   static async verifyToken(token: string): Promise<AuthUser> {
     try {
-      const decoded = jwt.verify(token, getJwtSecret()) as { id: string; iat?: number };
+      const decoded = jwt.verify(token, getJwtSecret()) as { id: string; iat?: number; pwd?: number };
       
       // Buscar usuário atualizado
       const [user] = await db.select().from(users).where(eq(users.id, decoded.id)).limit(1);
@@ -115,9 +118,10 @@ export class AuthService {
         throw new Error('Usuário não encontrado');
       }
 
-      // Token emitido antes da última troca de senha não vale mais (iat tem precisão de segundos)
-      const passwordChangedAt = user.passwordChangedAt ? Math.floor(user.passwordChangedAt.getTime() / 1000) : 0;
-      if ((decoded.iat ?? 0) < passwordChangedAt) {
+      // O token só vale para a senha com que foi emitido. Sem `pwd` (emitido por versão anterior), compara a data.
+      const version = passwordVersion(user.passwordChangedAt);
+      const outdated = decoded.pwd === undefined ? (decoded.iat ?? 0) < Math.floor(version / 1000) : decoded.pwd !== version;
+      if (outdated) {
         throw new Error('Token expirado');
       }
 
@@ -171,7 +175,8 @@ export class AuthService {
     const newPasswordHash = await bcrypt.hash(newPassword, 12);
 
     // Atualizar senha e encerrar as demais sessões; a atual recebe um novo token
-    const now = new Date().toISOString();
+    const changedAt = new Date();
+    const now = changedAt.toISOString();
     await withTransaction(async (client) => {
       // A senha conferida acima pode ter sido trocada durante o cálculo do hash
       const updated = await client.query(
@@ -182,7 +187,7 @@ export class AuthService {
       await client.query('DELETE FROM password_reset_tokens WHERE user_id = $1 AND used_at IS NULL', [userId]);
     });
 
-    return this.generateToken(user);
+    return this.generateToken({ ...user, passwordChangedAt: changedAt });
   }
 
   static async getUserById(userId: string): Promise<AuthUser | null> {
@@ -226,6 +231,7 @@ export class AuthService {
     email: string;
     name: string;
     emailVerified: boolean | null;
+    passwordChangedAt: Date | null;
   }): string {
     return jwt.sign(
       {
@@ -233,6 +239,7 @@ export class AuthService {
         email: user.email,
         name: user.name,
         emailVerified: user.emailVerified || false,
+        pwd: passwordVersion(user.passwordChangedAt),
       },
       getJwtSecret(),
       { expiresIn: getJwtExpiresIn() as SignOptions['expiresIn'] }

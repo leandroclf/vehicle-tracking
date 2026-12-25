@@ -42,7 +42,7 @@ export async function resetPassword(token: string, newPassword: string): Promise
     );
     if (rows.length === 0) return null;
     const updated = await client.query(
-      "UPDATE users SET password_hash = $1, password_changed_at = now() AT TIME ZONE 'UTC', updated_at = now() WHERE id = $2 RETURNING email",
+      "UPDATE users SET password_hash = $1, password_changed_at = date_trunc('milliseconds', now() AT TIME ZONE 'UTC'), updated_at = now() WHERE id = $2 RETURNING email",
       [passwordHash, rows[0].user_id]
     );
     return updated.rows[0].email as string;
