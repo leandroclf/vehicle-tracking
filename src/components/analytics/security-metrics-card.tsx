@@ -25,9 +25,11 @@ interface SecurityMetricsCardProps {
   data?: SecurityMetrics;
   loading?: boolean;
   className?: string;
+  /** Dias considerados nas contagens */
+  days?: number;
 }
 
-export function SecurityMetricsCard({ data, loading, className }: SecurityMetricsCardProps) {
+export function SecurityMetricsCard({ data, loading, className, days = 30 }: SecurityMetricsCardProps) {
   if (loading) {
     return (
       <Card className={cn('', className)}>
@@ -86,7 +88,7 @@ export function SecurityMetricsCard({ data, loading, className }: SecurityMetric
             <span>Score de Segurança</span>
           </CardTitle>
           <CardDescription>
-            Avaliação geral da segurança da frota
+            Alertas dos últimos {days} dias
           </CardDescription>
         </CardHeader>
         <CardContent>

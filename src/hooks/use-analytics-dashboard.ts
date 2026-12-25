@@ -28,7 +28,7 @@ interface AnalyticsData {
 interface UseAnalyticsDashboardOptions {
   refreshInterval?: number;
   autoRefresh?: boolean;
-  filters?: DashboardConfig['filters'];
+  filters?: DashboardFilterValues;
 }
 
 interface UseAnalyticsDashboardReturn {
@@ -37,7 +37,7 @@ interface UseAnalyticsDashboardReturn {
   loading: boolean;
   error: string | null;
   lastUpdated: Date | null;
-  filters: DashboardConfig['filters'];
+  filters: DashboardFilterValues;
 
   // Actions
   refreshData: () => Promise<void>;
@@ -46,21 +46,18 @@ interface UseAnalyticsDashboardReturn {
   checkAlerts: (thresholds: Record<string, number>) => Promise<AnalyticsAlert[]>;
 
   // State management
-  setFilters: (filters: DashboardConfig['filters']) => void;
+  setFilters: (filters: DashboardFilterValues) => void;
   setRefreshInterval: (interval: number) => void;
   toggleAutoRefresh: () => void;
 }
 
-const DEFAULT_FILTERS: DashboardConfig['filters'] = {
-  dateRange: {
-    start: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString(),
-    end: new Date().toISOString(),
-    preset: 'month'
-  },
-  vehicles: [],
-  drivers: [],
-  routes: []
+export type DashboardFilterValues = Pick<DashboardConfig['filters'], 'vehicles'> & {
+  /** Sem `end`, o período acompanha as atualizações do painel */
+  dateRange?: { start: string; end?: string };
 };
+
+// Sem período, cada métrica usa a própria janela
+const DEFAULT_FILTERS: DashboardFilterValues = { vehicles: [] };
 
 export function useAnalyticsDashboard(
   options: UseAnalyticsDashboardOptions = {}
@@ -77,7 +74,7 @@ export function useAnalyticsDashboard(
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
-  const [currentFilters, setCurrentFilters] = useState<DashboardConfig['filters']>(() => initialFilters ?? DEFAULT_FILTERS);
+  const [currentFilters, setCurrentFilters] = useState<DashboardFilterValues>(() => initialFilters ?? DEFAULT_FILTERS);
   const [currentRefreshInterval, setCurrentRefreshInterval] = useState(refreshInterval);
   const [isAutoRefreshEnabled, setIsAutoRefreshEnabled] = useState(autoRefresh);
 
@@ -239,7 +236,7 @@ export function useAnalyticsDashboard(
    */
   const checkAlerts = useCallback(async (thresholds: Record<string, number>): Promise<AnalyticsAlert[]> => {
     try {
-      const response = await authenticatedFetch('/api/analytics/alerts/check', {
+      const response = await authenticatedFetch('/api/analytics/metrics', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json'
@@ -268,7 +265,7 @@ export function useAnalyticsDashboard(
   /**
    * Define filtros
    */
-  const setFilters = useCallback((filters: DashboardConfig['filters']) => {
+  const setFilters = useCallback((filters: DashboardFilterValues) => {
     setCurrentFilters(filters ?? DEFAULT_FILTERS);
   }, []);
 

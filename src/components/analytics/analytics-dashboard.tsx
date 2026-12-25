@@ -1,168 +1,45 @@
 /**
  * Dashboard Analytics - Componente Principal
- * @description Dashboard principal com métricas, gráficos e insights
+ * @description Métricas, gráficos e alertas não lidos da frota
  */
 
 'use client';
 
-import React, { useState, useCallback, useMemo } from 'react';
+import React, { useState, useCallback } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
-import { Badge } from '@/components/ui/Badge';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/Tabs';
 import { 
   RefreshCw, 
   Download, 
-  Settings, 
   TrendingUp, 
-  TrendingDown,
   AlertTriangle,
   CheckCircle,
-  Clock,
   Car,
-  Shield,
-  DollarSign
+  Shield
 } from 'lucide-react';
 import { useAnalyticsDashboard } from '@/hooks/use-analytics-dashboard';
 import { FleetMetricsCard } from './fleet-metrics-card';
 import { UsageChartsCard } from './usage-charts-card';
 import { SecurityMetricsCard } from './security-metrics-card';
-import { InsightsAndAlertsCard } from './insights-alerts-card';
+import { PendingAlertsCard } from './pending-alerts-card';
 import { DashboardFilters } from './dashboard-filters';
-import { ExportDialog, type ExportConfig } from './export-dialog';
+import { ExportDialog, type ExportFormat } from './export-dialog';
 import { cn } from '@/lib/utils';
-import type { DashboardConfig } from '@/types/analytics';
-
-type FilterPeriod =
-  | 'today'
-  | 'yesterday'
-  | 'last_7_days'
-  | 'last_30_days'
-  | 'last_90_days'
-  | 'this_month'
-  | 'last_month'
-  | 'custom';
-
-interface UiFilters {
-  dateRange: {
-    start: Date;
-    end: Date;
-  };
-  vehicles: string[];
-  drivers: string[];
-  regions: string[];
-  period: FilterPeriod;
-}
-
-const createDefaultUiFilters = (): UiFilters => ({
-  dateRange: {
-    start: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000),
-    end: new Date(),
-  },
-  vehicles: [],
-  drivers: [],
-  regions: [],
-  period: 'last_30_days',
-});
-
-const presetToPeriod = (
-  preset?: DashboardConfig['filters']['dateRange']['preset']
-): UiFilters['period'] => {
-  switch (preset) {
-    case 'today':
-      return 'today';
-    case 'week':
-      return 'last_7_days';
-    case 'month':
-      return 'last_30_days';
-    case 'quarter':
-      return 'last_90_days';
-    case 'year':
-      return 'last_90_days';
-    default:
-      return 'custom';
-  }
-};
-
-const periodToPreset = (
-  period: UiFilters['period']
-): DashboardConfig['filters']['dateRange']['preset'] | undefined => {
-  switch (period) {
-    case 'today':
-      return 'today';
-    case 'last_7_days':
-      return 'week';
-    case 'last_30_days':
-    case 'this_month':
-      return 'month';
-    case 'last_90_days':
-      return 'quarter';
-    default:
-      return undefined;
-  }
-};
+import { useAlerts } from '@/lib/alerts';
+import { useVehicles } from '@/lib/vehicles-client';
 
 interface AnalyticsDashboardProps {
   className?: string;
 }
 
 export function AnalyticsDashboard({ className }: AnalyticsDashboardProps) {
-  const {
-    data,
-    config,
-    loading,
-    error,
-    lastUpdated,
-    refreshData,
-    updateConfig,
-    exportData,
-    checkAlerts,
-    filters: activeFilters,
-    setFilters,
-  } = useAnalyticsDashboard();
-
+  const { data, loading, error, refreshData, exportData, filters, setFilters } = useAnalyticsDashboard();
+  const { vehicles } = useVehicles();
+  const { fetchAlerts } = useAlerts();
   const [showExportDialog, setShowExportDialog] = useState(false);
-  const [showFilters, setShowFilters] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
-
-  const defaultUiFilters = useMemo(() => createDefaultUiFilters(), []);
-
-  const filters = useMemo<UiFilters>(() => {
-    if (!activeFilters) {
-      return defaultUiFilters;
-    }
-
-    const startValue = activeFilters.dateRange?.start
-      ? new Date(activeFilters.dateRange.start)
-      : defaultUiFilters.dateRange.start;
-    const endValue = activeFilters.dateRange?.end
-      ? new Date(activeFilters.dateRange.end)
-      : defaultUiFilters.dateRange.end;
-
-    return {
-      dateRange: {
-        start: startValue,
-        end: endValue,
-      },
-      vehicles: activeFilters.vehicles ?? [],
-      drivers: activeFilters.drivers ?? [],
-      regions: activeFilters.routes ?? [],
-      period: presetToPeriod(activeFilters.dateRange?.preset),
-    };
-  }, [activeFilters, defaultUiFilters]);
-
-  const handleFiltersChange = useCallback((updatedFilters: UiFilters) => {
-    setFilters({
-      dateRange: {
-        start: updatedFilters.dateRange.start?.toISOString?.() ?? new Date().toISOString(),
-        end: updatedFilters.dateRange.end?.toISOString?.() ?? new Date().toISOString(),
-        preset: periodToPreset(updatedFilters.period),
-      },
-      vehicles: updatedFilters.vehicles ?? [],
-      drivers: updatedFilters.drivers ?? [],
-      routes: updatedFilters.regions ?? [],
-    });
-  }, [setFilters]);
+  const [days, setDays] = useState<number | null>(null);
+  const vehicleIds = filters.vehicles.map(Number);
 
   /**
    * Handle manual refresh
@@ -170,26 +47,22 @@ export function AnalyticsDashboard({ className }: AnalyticsDashboardProps) {
   const handleRefresh = useCallback(async () => {
     setRefreshing(true);
     try {
-      await refreshData();
+      await Promise.all([refreshData(), fetchAlerts()]);
     } finally {
       setRefreshing(false);
     }
-  }, [refreshData]);
+  }, [refreshData, fetchAlerts]);
 
   /**
    * Handle export
    */
-  const handleExport = useCallback(async (exportConfig: ExportConfig) => {
-    try {
-      const downloadUrl = await exportData(exportConfig.type, exportConfig.format);
-      // Navegadores bloqueiam a abertura de data URI em nova aba
-      const link = document.createElement('a');
-      link.href = downloadUrl;
-      link.download = `analytics-${new Date().toISOString().slice(0, 10)}.${exportConfig.format === 'excel' ? 'xlsx' : exportConfig.format}`;
-      link.click();
-    } catch (err) {
-      console.error('Erro ao exportar:', err);
-    }
+  const handleExport = useCallback(async (format: ExportFormat) => {
+    const downloadUrl = await exportData('analytics', format);
+    // Navegadores bloqueiam a abertura de data URI em nova aba
+    const link = document.createElement('a');
+    link.href = downloadUrl;
+    link.download = `analytics-${new Date().toISOString().slice(0, 10)}.${format === 'excel' ? 'xlsx' : format}`;
+    link.click();
   }, [exportData]);
 
   /**
@@ -228,20 +101,6 @@ export function AnalyticsDashboard({ className }: AnalyticsDashboardProps) {
   /**
    * Render error state
    */
-  const handleDismissAlert = async (alertId: string) => {
-    try {
-      // TODO: Implementar API para dismissar alerta
-      console.log('Dismissing alert:', alertId);
-    } catch (error) {
-      console.error('Error dismissing alert:', error);
-    }
-  };
-
-  const handleViewInsightDetails = (insightId: string) => {
-    // TODO: Implementar navegação para detalhes do insight
-    console.log('Viewing insight details:', insightId);
-  };
-
   if (error) {
     return (
       <div className={cn('space-y-6', className)}>
@@ -282,12 +141,14 @@ export function AnalyticsDashboard({ className }: AnalyticsDashboardProps) {
         
         <div className="flex items-center space-x-3">
           <DashboardFilters
-            filters={filters}
-            onFiltersChange={handleFiltersChange}
-            vehicles={[]} // TODO: Buscar veículos da API
-            drivers={[]}  // TODO: Buscar motoristas da API
-            regions={[]}  // TODO: Buscar regiões da API
-            loading={loading}
+            vehicles={vehicles}
+            selected={vehicleIds}
+            onChange={(selected) => setFilters({ ...filters, vehicles: selected.map(String) })}
+            days={days}
+            onDaysChange={(next, dateRange) => {
+              setDays(next);
+              setFilters({ ...filters, dateRange });
+            }}
           />
           
           <Button
@@ -309,24 +170,6 @@ export function AnalyticsDashboard({ className }: AnalyticsDashboardProps) {
           </Button>
         </div>
       </div>
-
-      {/* Filters */}
-      {showFilters && (
-        <Card>
-          <CardHeader>
-            <CardTitle>Filtros</CardTitle>
-            <CardDescription>
-              Configure os filtros para personalizar a visualização dos dados
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <DashboardFilters
-              filters={filters}
-              onFiltersChange={handleFiltersChange}
-            />
-          </CardContent>
-        </Card>
-      )}
 
       {/* Quick Stats */}
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
@@ -377,7 +220,7 @@ export function AnalyticsDashboard({ className }: AnalyticsDashboardProps) {
                (data.security?.geofenceViolations?.value || 0)}
             </div>
             <p className="text-xs text-muted-foreground">
-              Últimas 24h
+              Velocidade e geocerca, últimos {days ?? 30} dias
             </p>
           </CardContent>
         </Card>
@@ -394,7 +237,7 @@ export function AnalyticsDashboard({ className }: AnalyticsDashboardProps) {
               {data.fleet?.totalDistance?.value || 0}
             </div>
             <p className="text-xs text-muted-foreground">
-              km hoje
+              km hoje (UTC)
             </p>
           </CardContent>
         </Card>
@@ -415,37 +258,25 @@ export function AnalyticsDashboard({ className }: AnalyticsDashboardProps) {
           />
         </div>
 
-        {/* Right Column - Security and Insights */}
+        {/* Right Column - Security and Alerts */}
         <div className="space-y-6">
           <SecurityMetricsCard
             data={data?.security}
             loading={loading}
+            days={days ?? 30}
           />
           
-          <InsightsAndAlertsCard
-            insights={data?.insights}
-            alerts={data?.alerts}
-            loading={loading}
-            onDismissAlert={handleDismissAlert}
-            onViewDetails={handleViewInsightDetails}
-          />
+          <PendingAlertsCard vehicleIds={vehicleIds} />
         </div>
       </div>
 
       {/* Export Dialog */}
-       <ExportDialog
-         open={showExportDialog}
-         onOpenChange={setShowExportDialog}
-         filters={{
-           dateRange: filters.dateRange,
-           vehicles: filters.vehicles,
-           drivers: filters.drivers,
-           routes: filters.regions,
-           regions: filters.regions,
-           period: filters.period,
-         }}
-         onExport={handleExport}
-       />
+      <ExportDialog
+        open={showExportDialog}
+        onOpenChange={setShowExportDialog}
+        vehicleCount={filters.vehicles.length}
+        onExport={handleExport}
+      />
     </div>
   );
 }

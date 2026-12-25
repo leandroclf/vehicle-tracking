@@ -3,6 +3,8 @@ import jwt from 'jsonwebtoken';
 import { NextRequest } from 'next/server';
 import { closePool, getDbPool } from '@/lib/database';
 import { GET as configGet, PUT as configPut } from '@/app/api/analytics/dashboard/config/route';
+import { POST as analyticsExport } from '@/app/api/analytics/export/route';
+import * as metricsRoute from '@/app/api/analytics/metrics/route';
 import { POST as loginHandler } from '@/app/api/auth/login/route';
 import { GET as meHandler } from '@/app/api/auth/me/route';
 import { POST as registerHandler } from '@/app/api/auth/register/route';
@@ -132,6 +134,80 @@ describe('monitoramento', () => {
     const content = Buffer.from(await response.arrayBuffer());
     if (format === 'csv') expect(content.toString()).toContain("'=Base");
     else expect(content.subarray(0, 2).toString()).toBe('PK');
+  });
+});
+
+describe('analytics', () => {
+  let fleet: Account;
+  let secondVehicle = 0;
+  const metrics = async (token: string, filters?: unknown) => {
+    const query = filters === undefined ? '' : `?filters=${encodeURIComponent(JSON.stringify(filters))}`;
+    const response = await metricsRoute.GET(request(`/api/analytics/metrics${query}`, { token }));
+    return { status: response.status, data: ((await response.json()) as { data?: Record<string, any> }).data };
+  };
+
+  beforeAll(async () => {
+    fleet = await createAccount('c');
+    const pool = getDbPool();
+    const { rows } = await pool.query("INSERT INTO vehicles (user_id, name, plate, type) VALUES ($1, 'segundo', $2, 'car') RETURNING id", [fleet.id, `s${RUN}`]);
+    secondVehicle = rows[0].id;
+    await pool.query("INSERT INTO trips (vehicle_id, start_time, distance, max_speed) VALUES ($1, now() AT TIME ZONE 'UTC', 10, 50), ($2, now() AT TIME ZONE 'UTC', 30, 100)", [fleet.vehicleId, secondVehicle]);
+    await pool.query("INSERT INTO trips (vehicle_id, start_time, distance) VALUES ($1, '2026-01-01 10:00:00', 5.5)", [fleet.vehicleId]);
+    await pool.query("INSERT INTO alerts (vehicle_id, type, title) VALUES ($1, 'speed', 'x'), ($2, 'speed', 'x'), ($2, 'geofence', 'x')", [fleet.vehicleId, secondVehicle]);
+  });
+
+  it('aplica o filtro de veículo em frota, uso e segurança', async () => {
+    const all = await metrics(fleet.token);
+    expect([all.data!.fleet.totalVehicles.value, all.data!.fleet.totalDistance.value, all.data!.security.speedingViolations.value]).toEqual([2, 40, 2]);
+    const { data } = await metrics(fleet.token, { vehicles: [secondVehicle] });
+    expect([data!.fleet.totalVehicles.value, data!.fleet.totalDistance.value]).toEqual([1, 30]);
+    expect([data!.security.speedingViolations.value, data!.security.geofenceViolations.value]).toEqual([1, 1]);
+    expect(data!.usage.dailyActiveVehicles.data.at(-1).value).toBe(1);
+    expect(data!.usage.speedDistribution.values).toEqual([0, 0, 0, 1, 0]);
+  });
+
+  it('não expõe veículo de outro usuário mesmo com o identificador no filtro', async () => {
+    const { data } = await metrics(other.token, { vehicles: [secondVehicle] });
+    expect([data!.fleet.totalVehicles.value, data!.fleet.totalDistance.value, data!.security.speedingViolations.value]).toEqual([0, 0, 0]);
+  });
+
+  it('exporta somente os veículos do filtro', async () => {
+    const response = await analyticsExport(request('/api/analytics/export', {
+      method: 'POST', token: fleet.token, body: { type: 'analytics', format: 'json', filters: { vehicles: [secondVehicle] } },
+    }));
+    const { data } = (await response.json()) as { data: { downloadUrl: string } };
+    const file = JSON.parse(Buffer.from(data.downloadUrl.split(',')[1], 'base64').toString());
+    expect(file.metrics.fleet.totalDistance.value).toBe(30);
+  });
+
+  it('aplica o período e aponta filtros ignorados', async () => {
+    const query = encodeURIComponent(JSON.stringify({ dateRange: { start: '2026-01-01T00:00:00Z', end: '2026-01-02T00:00:00Z' }, vehicles: [String(fleet.vehicleId)], drivers: ['x'], routes: [] }));
+    const body = (await (await metricsRoute.GET(request(`/api/analytics/metrics?filters=${query}`, { token: fleet.token }))).json()) as { data: Record<string, any>; ignoredFilters: string[]; unavailable: string[] };
+    expect(body.data.security.speedingViolations.value).toBe(0);
+    expect(body.data.usage.weeklyDistance.data.map(({ value }: { value: number }) => value)).toEqual([5.5]);
+    expect(body.ignoredFilters).toEqual(['drivers']);
+    expect(body.unavailable).toEqual(['insights']);
+  });
+
+  it('verifica limites com as leituras recebidas e informa o que não avaliou', async () => {
+    const pool = getDbPool();
+    await pool.query(
+      `INSERT INTO events (vehicle_id, type, lat, lng, speed, created_at) VALUES
+       ($1, 'location_update', -23, -46, 95, now()), ($1, 'location_update', -23, -46, 70, now()),
+       ($1, 'location_update', -23, -46, 120, now() - interval '6 minutes'), ($2, 'location_update', -23, -46, 130, now())`,
+      [fleet.vehicleId, other.vehicleId]
+    );
+    await pool.query(
+      'INSERT INTO vehicle_status (vehicle_id, fuel_level) VALUES ($1, 8), ($2, 5) ON CONFLICT (vehicle_id) DO UPDATE SET fuel_level = EXCLUDED.fuel_level',
+      [fleet.vehicleId, other.vehicleId]
+    );
+    const check = async (body: unknown) => metricsRoute.POST(request('/api/analytics/metrics', { method: 'POST', token: fleet.token, body }));
+    const result = (await (await check({ thresholds: { maxSpeed: 80, minFuelLevel: 15, maxIdleTime: 5 } })).json()) as Record<string, any>;
+    expect(result.data.alerts.map(({ metric, currentValue }: { metric: string; currentValue: number }) => [metric, currentValue])).toEqual([['speed', 95], ['fuel_level', 8]]);
+    expect(result.evaluated).toEqual({ maxSpeed: { vehiclesWithData: 1, vehicles: 2 }, minFuelLevel: { vehiclesWithData: 1, vehicles: 2 } });
+    expect(result.notEvaluated).toEqual(['maxIdleTime']);
+    expect(await (await check({})).json()).toMatchObject({ data: { alerts: [] }, evaluated: {} });
+    expect((await check({ thresholds: { maxSpeed: 'x' } })).status).toBe(400);
   });
 });
 
