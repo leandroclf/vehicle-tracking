@@ -3,6 +3,7 @@
 import React, { createContext, useContext, useEffect, useState, useCallback, ReactNode } from 'react';
 import { useAuth } from './auth/auth-context';
 import { toast } from 'sonner';
+import { useRealtimeContext } from './providers/RealtimeProvider';
 
 // Tipos para veículos no cliente
 export interface Vehicle {
@@ -55,6 +56,7 @@ export interface VehicleEvent {
     lng: number;
     address?: string;
   };
+  speed?: number;
   metadata?: unknown;
 }
 
@@ -63,7 +65,7 @@ export interface VehicleTrip {
   vehicle_id: number;
   start_time: string;
   end_time?: string;
-  start_location: {
+  start_location?: {
     lat: number;
     lng: number;
     address?: string;
@@ -192,6 +194,37 @@ function mapApiVehicle(apiVehicle: ApiVehicle): Vehicle {
   };
 }
 
+/** Mudança de vehicle_status publicada pelo tracker */
+interface VehicleStatusChange {
+  vehicle_id: number;
+  status: string;
+  lat: number | null;
+  lng: number | null;
+  speed: number | null;
+  heading: number | null;
+  ignition: boolean | null;
+  is_moving: boolean | null;
+  battery_level: number | null;
+  last_update: string | null;
+}
+
+function applyStatusChange(vehicle: Vehicle, change: VehicleStatusChange): Vehicle {
+  if (vehicle.id !== change.vehicle_id) return vehicle;
+  return {
+    ...vehicle,
+    connection_status: change.status,
+    ignition: change.ignition ?? undefined,
+    is_moving: change.is_moving ?? undefined,
+    speed: change.speed ?? undefined,
+    heading: change.heading ?? undefined,
+    battery_level: change.battery_level ?? undefined,
+    last_update: change.last_update ?? vehicle.last_update,
+    last_position: change.lat != null && change.lng != null
+      ? { lat: change.lat, lng: change.lng, timestamp: change.last_update ?? '' }
+      : vehicle.last_position,
+  };
+}
+
 function getErrorMessage(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback;
 }
@@ -268,58 +301,53 @@ export function VehicleProvider({ children }: { children: ReactNode }) {
     } else {
       setVehicles([]);
       setSelectedVehicle(null);
-      setLoading(false);
+      // Sem sessão ainda não há lista: abrir um veículo pela URL não pode concluir que ele não existe
+      setLoading(true);
     }
   }, [user, refreshVehicles]);
+
+  const { subscribe, unsubscribe } = useRealtimeContext<VehicleStatusChange>();
+  useEffect(() => {
+    if (!user) return;
+
+    let channel: string | null = null;
+    let active = true;
+    subscribe({ entity: 'vehicle_status' }, ({ data }) => {
+      setVehicles(current => current.map(vehicle => applyStatusChange(vehicle, data)));
+      setSelectedVehicle(current => current && applyStatusChange(current, data));
+    }).then(name => {
+      if (active) channel = name;
+      else void unsubscribe(name);
+    }).catch(error => console.error('Erro ao assinar posições:', error));
+
+    return () => {
+      active = false;
+      if (channel) void unsubscribe(channel);
+    };
+  }, [user, subscribe, unsubscribe]);
 
   const getVehicleEvents = useCallback(async (vehicleId: number): Promise<VehicleEvent[]> => {
     if (!user) throw new Error('Usuário não autenticado');
 
-    try {
-      const token = getAuthToken();
+    const response = await fetch(`/api/vehicles/${vehicleId}/events`, {
+      headers: { 'Authorization': `Bearer ${getAuthToken()}` },
+    });
+    if (!response.ok) throw new Error('Erro ao carregar eventos do veículo');
 
-      const response = await fetch(`/api/vehicles/${vehicleId}/events`, {
-        headers: {
-          'Authorization': `Bearer ${token}`,
-        },
-      });
-
-      if (!response.ok) {
-        throw new Error('Erro ao carregar eventos do veículo');
-      }
-
-      const data = await response.json() as { events?: VehicleEvent[] };
-      return data.events ?? [];
-    } catch (error) {
-      console.error('Erro ao carregar eventos:', error);
-      toast.error(getErrorMessage(error, 'Erro ao carregar eventos'));
-      return [];
-    }
+    const data = await response.json() as { events?: VehicleEvent[] };
+    return data.events ?? [];
   }, [user]);
 
   const getVehicleTrips = useCallback(async (vehicleId: number): Promise<VehicleTrip[]> => {
     if (!user) throw new Error('Usuário não autenticado');
 
-    try {
-      const token = getAuthToken();
+    const response = await fetch(`/api/vehicles/${vehicleId}/trips`, {
+      headers: { 'Authorization': `Bearer ${getAuthToken()}` },
+    });
+    if (!response.ok) throw new Error('Erro ao carregar viagens do veículo');
 
-      const response = await fetch(`/api/vehicles/${vehicleId}/trips`, {
-        headers: {
-          'Authorization': `Bearer ${token}`,
-        },
-      });
-
-      if (!response.ok) {
-        throw new Error('Erro ao carregar viagens do veículo');
-      }
-
-      const data = await response.json() as { trips?: VehicleTrip[] };
-      return data.trips ?? [];
-    } catch (error) {
-      console.error('Erro ao carregar viagens:', error);
-      toast.error(getErrorMessage(error, 'Erro ao carregar viagens'));
-      return [];
-    }
+    const data = await response.json() as { trips?: VehicleTrip[] };
+    return data.trips ?? [];
   }, [user]);
 
   const sendCommand = useCallback(async (

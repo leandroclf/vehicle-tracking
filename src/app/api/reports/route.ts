@@ -4,6 +4,8 @@ import { db } from '@/lib/database';
 import { reports } from '@/lib/schema';
 import { count, desc, eq } from 'drizzle-orm';
 import { z } from 'zod';
+import { periodEnd } from '@/lib/date-range';
+import { CustomFilter, REPORT_TYPE_IDS, ReportFormat } from '@/lib/reports/report-types';
 import {
   generateReportContent,
   getAllUserVehicles,
@@ -17,20 +19,27 @@ interface ReportParams {
   vehicle_ids: string[];
   format: string;
   custom_fields?: string[];
-  custom_filters?: Record<string, unknown>;
+  custom_filters?: CustomFilter[];
 }
 
 const createReportSchema = z.object({
-  reportType: z.string().min(1),
-  startDate: z.string().min(1),
-  endDate: z.string().min(1),
+  reportType: z.enum(REPORT_TYPE_IDS),
+  startDate: z.coerce.date(),
+  endDate: periodEnd,
   // Lista vazia significa "todos os veículos do usuário"
   vehicleIds: z.array(z.coerce.number().int().positive()).optional().default([]),
-  format: z.string().optional().default('pdf'),
+  format: z.enum(['pdf', 'excel', 'csv']).default('pdf'),
 });
 
+/** Relatórios antigos guardaram o formato como texto livre. */
+function normalizeFormat(format?: string): ReportFormat {
+  const name = format?.toLowerCase();
+  if (name === 'xlsx' || name === 'excel') return 'excel';
+  return name === 'csv' ? 'csv' : 'pdf';
+}
+
 // Mapeia uma linha da tabela para o shape consumido pela tela de relatórios
-function toApiShape(row: typeof reports.$inferSelect) {
+function toApiShape(row: Pick<typeof reports.$inferSelect, 'id' | 'type' | 'params' | 'status' | 'createdAt'>) {
   const params = (row.params ?? {}) as Partial<ReportParams>;
   return {
     id: String(row.id),
@@ -40,8 +49,10 @@ function toApiShape(row: typeof reports.$inferSelect) {
     status: (row.status ?? 'completed') as 'processing' | 'completed' | 'error',
     created_at: row.createdAt,
     vehicle_ids: params.vehicle_ids ?? [],
+    format: normalizeFormat(params.format),
     custom_fields: params.custom_fields,
-    custom_filters: params.custom_filters,
+    // Relatórios antigos guardaram um objeto vazio
+    custom_filters: Array.isArray(params.custom_filters) ? params.custom_filters : undefined,
   };
 }
 
@@ -69,9 +80,7 @@ export async function POST(request: NextRequest) {
     }
 
     const { reportType, startDate, endDate, vehicleIds, format } = parsed.data;
-    const start = new Date(startDate);
-    const end = new Date(endDate);
-    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || start > end) {
+    if (startDate > endDate) {
       return NextResponse.json({ error: 'Período inválido' }, { status: 400 });
     }
 
@@ -85,11 +94,11 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const content = await generateReportContent(owned, start, end);
+    const content = await generateReportContent(owned, startDate, endDate);
 
     const params: ReportParams = {
-      start_date: start.toISOString(),
-      end_date: end.toISOString(),
+      start_date: startDate.toISOString(),
+      end_date: endDate.toISOString(),
       vehicle_ids: owned.map(v => String(v.id)),
       format,
     };
@@ -98,7 +107,7 @@ export async function POST(request: NextRequest) {
       .insert(reports)
       .values({
         userId,
-        title: `Relatório ${reportType} (${startDate} a ${endDate})`,
+        title: `Relatório ${reportType} (${params.start_date} a ${params.end_date})`,
         type: reportType,
         params,
         status: 'completed',
@@ -133,7 +142,8 @@ export async function GET(request: NextRequest) {
 
     const [rows, [totalRow]] = await Promise.all([
       db
-        .select()
+        // sem content, que pode ter milhares de linhas
+        .select({ id: reports.id, type: reports.type, params: reports.params, status: reports.status, createdAt: reports.createdAt })
         .from(reports)
         .where(eq(reports.userId, userId))
         .orderBy(desc(reports.createdAt))

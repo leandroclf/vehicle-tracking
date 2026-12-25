@@ -71,7 +71,10 @@ const entityConfigs: Record<SyncableEntity, EntityConfig> = {
   }
 };
 
+const currentToken = () => localStorage.getItem('auth_token');
+
 export class OfflineSyncManager {
+  private readonly ready: Promise<void>;
   private syncQueue: SyncQueueItem[] = [];
   private db: IDBDatabase | null = null;
   private isOnline: boolean = navigator.onLine;
@@ -86,7 +89,7 @@ export class OfflineSyncManager {
   };
 
   constructor() {
-    this.initIndexedDB();
+    this.ready = this.initIndexedDB().catch(() => undefined); // a falha já foi registrada no console
     this.setupEventListeners();
   }
 
@@ -256,6 +259,8 @@ export class OfflineSyncManager {
     if (!this.isOnline || !this.db) return;
 
     const config = entityConfigs[entity];
+    const token = currentToken();
+    if (!token) return;
     
     try {
       // Buscar dados atualizados da API REST
@@ -263,7 +268,7 @@ export class OfflineSyncManager {
         method: 'GET',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${localStorage.getItem('auth_token') || ''}`,
+          'Authorization': `Bearer ${token}`,
         },
       });
 
@@ -272,6 +277,7 @@ export class OfflineSyncManager {
       }
 
       const data = await response.json() as Array<Record<string, unknown>> | null;
+      if (currentToken() !== token) return; // a sessão mudou durante a consulta
 
       // Atualizar cache local
       await this.updateLocalCache(entity, data || []);
@@ -323,6 +329,7 @@ export class OfflineSyncManager {
   private async processSyncQueue(): Promise<void> {
     if (!this.isOnline || this.syncQueue.length === 0) return;
 
+    const token = currentToken();
     this.syncInProgress = true;
     this.lastSyncError = null;
 
@@ -334,6 +341,7 @@ export class OfflineSyncManager {
     try {
       // Processar cada item da fila
       for (const item of this.syncQueue) {
+        if (currentToken() !== token) break; // a fila é de outra sessão
         if (item.status === 'processing') continue;
 
         item.status = 'processing';
@@ -415,6 +423,28 @@ export class OfflineSyncManager {
     if (!response.ok) {
       throw new Error(`Erro HTTP: ${response.status}`);
     }
+  }
+
+  /**
+   * Descarta a fila e os dados guardados da conta que saiu
+   */
+  public async clear(): Promise<void> {
+    this.stopSyncProcess();
+    this.syncQueue = [];
+    this.lastSyncError = null;
+    await this.ready;
+    const { db } = this;
+    if (!db) return;
+
+    await new Promise<void>((resolve, reject) => {
+      const stores = Array.from(db.objectStoreNames);
+      const transaction = db.transaction(stores, 'readwrite');
+      stores.forEach((store) => transaction.objectStore(store).clear());
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => reject(transaction.error);
+      transaction.onabort = () => reject(transaction.error);
+    });
+    this.syncQueue = []; // a carga inicial da fila pode ter terminado durante a limpeza
   }
 
   /**
@@ -512,6 +542,25 @@ export class OfflineSyncManager {
   }
 }
 
+/** Gerenciador único da página, criado no primeiro uso. */
+function getOfflineSyncManager(): OfflineSyncManager {
+  const holder = window as Window & { __offlineSyncManager?: OfflineSyncManager };
+  holder.__offlineSyncManager ??= new OfflineSyncManager();
+  return holder.__offlineSyncManager;
+}
+
+/** Apaga deste navegador os dados offline da conta; chamar sempre que a sessão terminar. */
+export async function clearOfflineData(): Promise<void> {
+  const removeKeys = () => Object.values(entityConfigs).forEach(({ localStorageKey }) => localStorage.removeItem(localStorageKey));
+  removeKeys();
+  try {
+    await getOfflineSyncManager().clear();
+  } catch (error) {
+    console.error('Erro ao apagar dados offline:', error);
+  }
+  removeKeys(); // uma gravação já em curso pode ter recriado as chaves
+}
+
 // Hook para usar o gerenciador de sincronização offline
 export function useOfflineSync() {
   // Singleton para garantir apenas uma instância do gerenciador
@@ -531,10 +580,7 @@ export function useOfflineSync() {
     }
     
     // Estamos no navegador, podemos acessar window
-    if (!(window as any).__offlineSyncManager) {
-      (window as any).__offlineSyncManager = new OfflineSyncManager();
-    }
-    return (window as any).__offlineSyncManager as OfflineSyncManager;
+    return getOfflineSyncManager();
   };
 
   const manager = getManager();

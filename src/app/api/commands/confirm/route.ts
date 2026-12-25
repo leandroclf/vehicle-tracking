@@ -88,7 +88,7 @@ export async function POST(request: NextRequest) {
       await db
         .update(commands)
         .set({ status: 'expired', updatedAt: new Date() })
-        .where(eq(commands.id, command.id));
+        .where(and(eq(commands.id, command.id), eq(commands.status, 'pending_confirmation')));
 
       return NextResponse.json(
         { error: 'Comando expirado', code: 'COMMAND_EXPIRED' },
@@ -112,7 +112,7 @@ export async function POST(request: NextRequest) {
 
     // Confirmar e marcar como enviado ao dispositivo, registrando auditoria em parameters
     const confirmedAt = new Date();
-    await db
+    const confirmed = await db
       .update(commands)
       .set({
         status: 'sent_to_device',
@@ -128,7 +128,16 @@ export async function POST(request: NextRequest) {
           },
         },
       })
-      .where(eq(commands.id, command.id));
+      // Só a primeira confirmação simultânea enfileira o comando
+      .where(and(eq(commands.id, command.id), eq(commands.status, 'pending_confirmation')))
+      .returning({ id: commands.id });
+
+    if (confirmed.length === 0) {
+      return NextResponse.json(
+        { error: 'Comando já confirmado', code: 'INVALID_STATUS' },
+        { status: 409 }
+      );
+    }
 
     // Log de auditoria
     console.log(`Comando ${command.type} confirmado para veículo ${vehicle.name} pelo usuário ${user.email} (IP: ${clientIP})`);

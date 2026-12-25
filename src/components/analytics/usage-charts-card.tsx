@@ -27,9 +27,7 @@ import {
 } from 'recharts';
 import { 
   Activity, 
-  TrendingUp, 
   Fuel, 
-  Clock,
   Gauge
 } from 'lucide-react';
 import { UsageMetrics } from '@/types/analytics';
@@ -77,6 +75,7 @@ export function UsageChartsCard({ data, loading, className }: UsageChartsCardPro
   // Preparar dados para gráficos
   const dailyActiveData = data.dailyActiveVehicles?.data?.map(item => ({
     date: new Date(item.timestamp).toLocaleDateString('pt-BR', { 
+      timeZone: 'UTC',
       month: 'short', 
       day: 'numeric' 
     }),
@@ -85,6 +84,7 @@ export function UsageChartsCard({ data, loading, className }: UsageChartsCardPro
 
   const weeklyDistanceData = data.weeklyDistance?.data?.map(item => ({
     week: new Date(item.timestamp).toLocaleDateString('pt-BR', { 
+      timeZone: 'UTC',
       month: 'short', 
       day: 'numeric' 
     }),
@@ -93,6 +93,7 @@ export function UsageChartsCard({ data, loading, className }: UsageChartsCardPro
 
   const monthlyFuelData = data.monthlyFuelConsumption?.data?.map(item => ({
     month: new Date(item.timestamp).toLocaleDateString('pt-BR', { 
+      timeZone: 'UTC',
       month: 'short' 
     }),
     fuel: item.value
@@ -176,28 +177,6 @@ export function UsageChartsCard({ data, loading, className }: UsageChartsCardPro
               </ResponsiveContainer>
             </div>
 
-            {/* Métricas de Eficiência */}
-            <div className="grid grid-cols-2 gap-4 pt-4 border-t">
-              <div className="space-y-2">
-                <div className="flex items-center space-x-2">
-                  <TrendingUp className="h-4 w-4 text-green-600" />
-                  <span className="text-sm text-muted-foreground">Eficiência de Rotas</span>
-                </div>
-                <div className="text-2xl font-bold text-green-600">
-                  {data.routeEfficiency?.value || 0}%
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <div className="flex items-center space-x-2">
-                  <Clock className="h-4 w-4 text-orange-600" />
-                  <span className="text-sm text-muted-foreground">Tempo Ocioso</span>
-                </div>
-                <div className="text-2xl font-bold text-orange-600">
-                  {data.idleTime?.value || 0}h
-                </div>
-              </div>
-            </div>
           </TabsContent>
 
           {/* Distância Semanal */}

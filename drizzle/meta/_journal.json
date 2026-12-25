@@ -43,6 +43,13 @@
       "when": 1791273840000,
       "tag": "0005_finops_ledger",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "5",
+      "when": 1791273900000,
+      "tag": "0006_fleet_operations",
+      "breakpoints": true
     }
   ]
 }

@@ -14,7 +14,6 @@ export default function MapPreviewWidget({ previewOnly = true }: MapPreviewWidge
   const [widgetSize, setWidgetSize] = useState<'small' | 'medium' | 'large' | 'full'>(
     previewOnly ? 'medium' : 'large'
   );
-  const [isLoading, setIsLoading] = useState(false);
   const router = useRouter();
   
   const handleViewFullMap = () => {
@@ -27,7 +26,6 @@ export default function MapPreviewWidget({ previewOnly = true }: MapPreviewWidge
       icon={<Map />}
       size={widgetSize}
       onSizeChange={previewOnly ? undefined : setWidgetSize}
-      isLoading={isLoading}
     >
       <div className="w-full h-64 md:h-72 lg:h-80 relative">
         {/* Componente de MapPreview ao invés do iframe */}
@@ -45,22 +43,6 @@ export default function MapPreviewWidget({ previewOnly = true }: MapPreviewWidge
           </div>
         )}
       </div>
-      
-      {!previewOnly && (
-        <div className="mt-4 pt-3 border-t border-gray-200 dark:border-gray-700">
-          <div className="flex justify-between items-center text-sm">
-            <div className="text-gray-500 dark:text-gray-400">
-              <span className="font-medium">8 veículos</span> visíveis na área
-            </div>
-            <button 
-              className="text-blue-600 dark:text-blue-400 hover:underline"
-              onClick={() => setIsLoading(prev => !prev)}
-            >
-              Atualizar visualização
-            </button>
-          </div>
-        </div>
-      )}
     </DashboardWidget>
   );
 }

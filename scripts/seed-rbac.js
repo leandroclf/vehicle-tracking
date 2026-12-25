@@ -4,13 +4,14 @@
 // dotenv é opcional: usa variáveis do ambiente quando não instalado
 try { require('dotenv').config(); } catch { /* ambiente já configurado */ }
 const { Pool } = require('pg');
+const { databaseSsl } = require('./database-ssl.cjs');
 
 if (!process.env.DATABASE_URL) {
   console.error('DATABASE_URL não está definido');
   process.exit(1);
 }
 
-const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: databaseSsl() });
 
 const ROLE_NAMES = ['Administrador', 'Gerente', 'Usuário'];
 

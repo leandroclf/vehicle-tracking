@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { withRole } from '@/lib/auth/admin';
 import { AuthService } from '@/lib/auth/auth-service';
 
 export async function GET(request: NextRequest) {
@@ -15,7 +16,7 @@ export async function GET(request: NextRequest) {
 
     const user = await AuthService.verifyToken(token);
 
-    return NextResponse.json({ user });
+    return NextResponse.json({ user: await withRole(user) });
   } catch (error) {
     console.error('Erro ao buscar perfil:', error);
     const message = error instanceof Error ? error.message : 'Erro interno do servidor';

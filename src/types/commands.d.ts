@@ -10,6 +10,7 @@ export interface VehicleCommand {
   confirmation_expires_at?: string;
   executed_at?: string;
   response_data?: unknown;
+  error_message?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -17,6 +18,8 @@ export interface VehicleCommand {
 export type CommandType = 
   | 'block_vehicle'
   | 'unblock_vehicle'
+  | 'block_engine'
+  | 'unblock_engine'
   | 'activate_siren'
   | 'deactivate_siren'
   | 'flash_lights'

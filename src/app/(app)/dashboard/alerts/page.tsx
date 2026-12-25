@@ -12,13 +12,12 @@ import AlertNotifications from '@/components/dashboard/AlertNotifications';
 export default function AlertsPage() {
   const { alerts, markAsRead, markAllAsRead } = useAlerts();
   const [showNotifications, setShowNotifications] = useState(false);
-  const [selectedVehicle, setSelectedVehicle] = useState<{ name?: string, plate?: string, model?: string } | null>(null);
+  const [selectedVehicle, setSelectedVehicle] = useState<{ name?: string, plate?: string } | null>(null);
 
-  const handleShowNotifications = (vehicleName?: string, vehiclePlate?: string, vehicleModel?: string) => {
+  const handleShowNotifications = (vehicleName?: string, vehiclePlate?: string) => {
     setSelectedVehicle({
       name: vehicleName,
       plate: vehiclePlate,
-      model: vehicleModel,
     });
     setShowNotifications(true);
   };
@@ -56,7 +55,7 @@ export default function AlertsPage() {
         <h2 className="text-lg font-semibold mb-4">Lista de Alertas</h2>
         <div className="space-y-4">
           {alerts.length === 0 ? (
-            <div className="p-4 text-center text-gray-500">
+            <div className="p-4 text-center text-gray-500 dark:text-gray-400">
               Nenhum alerta disponível no momento.
             </div>
           ) : (
@@ -101,11 +100,7 @@ export default function AlertsPage() {
                   
                   <button 
                     className="text-blue-600 hover:text-blue-800 text-sm"
-                    onClick={() => handleShowNotifications(
-                      alert.vehicleName,
-                      "ABC-1234", // Placa exemplo
-                      "Ford Ecosport" // Modelo exemplo
-                    )}
+                    onClick={() => handleShowNotifications(alert.vehicleName, alert.vehiclePlate)}
                   >
                     Ver Detalhes
                   </button>
@@ -132,7 +127,6 @@ export default function AlertsPage() {
             <AlertNotifications 
               vehicleName={selectedVehicle?.name}
               vehiclePlate={selectedVehicle?.plate}
-              vehicleModel={selectedVehicle?.model}
             />
           </div>
           

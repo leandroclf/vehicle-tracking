@@ -3,16 +3,17 @@ import { verifyAuth } from '@/lib/auth-middleware';
 import { db } from '@/lib/database';
 import { reports } from '@/lib/schema';
 import { and, eq } from 'drizzle-orm';
-import {
-  ReportContent,
-  reportContentToCsv,
-} from '@/lib/reports/report-service';
+import { z } from 'zod';
+import { formatDay } from '@/lib/date-range';
+import { buildReportFile } from '@/lib/reports/report-file';
+import { ReportContent, reportTable } from '@/lib/reports/report-service';
+import { REPORT_FILES, reportTypeName } from '@/lib/reports/report-types';
+
+const formatSchema = z.enum(['pdf', 'excel', 'csv', 'json']).default('json');
 
 /**
  * GET /api/reports/[id]/download
- * Exporta o conteúdo persistido do relatório.
- * - ?format=csv|excel → CSV (text/csv)
- * - demais formatos → JSON (application/json)
+ * Exporta o conteúdo persistido do relatório em ?format=pdf|excel|csv|json (padrão json).
  */
 export async function GET(
   request: NextRequest,
@@ -25,6 +26,11 @@ export async function GET(
         { error: authResult.error || 'Não autorizado' },
         { status: authResult.status || 401 }
       );
+    }
+
+    const format = formatSchema.safeParse(new URL(request.url).searchParams.get('format') ?? undefined);
+    if (!format.success) {
+      return NextResponse.json({ error: 'Formato inválido' }, { status: 400 });
     }
 
     const { id } = await context.params;
@@ -47,17 +53,22 @@ export async function GET(
       return NextResponse.json({ error: 'Relatório sem conteúdo disponível' }, { status: 409 });
     }
 
-    const { searchParams } = new URL(request.url);
-    const format = (searchParams.get('format') || 'json').toLowerCase();
     const content = row.content as unknown as ReportContent;
+    const params = (row.params ?? {}) as { start_date?: string; end_date?: string; custom_fields?: string[] };
     const baseFilename = `relatorio-${row.id}`;
 
-    if (format === 'csv' || format === 'excel' || format === 'xlsx') {
-      return new NextResponse(reportContentToCsv(content), {
-        status: 200,
+    if (format.data !== 'json') {
+      const { extension, contentType } = REPORT_FILES[format.data];
+      const file = await buildReportFile(format.data, {
+        title: row.type === 'custom' ? row.title : reportTypeName(row.type),
+        period: `${formatDay(params.start_date ?? '')} a ${formatDay(params.end_date ?? '')}`,
+        ...reportTable(row.type, params.custom_fields ?? [], content),
+      });
+      return new NextResponse(file, {
         headers: {
-          'Content-Type': 'text/csv; charset=utf-8',
-          'Content-Disposition': `attachment; filename="${baseFilename}.csv"`,
+          'Content-Type': contentType,
+          'Content-Disposition': `attachment; filename="${baseFilename}.${extension}"`,
+          'Cache-Control': 'no-store',
         },
       });
     }

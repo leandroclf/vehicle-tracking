@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs';
 import { db } from '../database';
 import { users, profiles } from '../schema';
 import { eq } from 'drizzle-orm';
+import { withTransaction } from '../transaction';
 import { getJwtExpiresIn, getJwtSecret } from '../env';
 
 
@@ -18,10 +19,13 @@ export interface AuthResponse {
   token: string;
 }
 
+/** Versão da senha gravada no token (claim `pwd`): instante da última troca em ms, 0 se nunca trocada. */
+const passwordVersion = (changedAt: Date | null | undefined) => changedAt?.getTime() ?? 0;
+
 export class AuthService {
   static async signUp(email: string, password: string, name: string): Promise<AuthResponse> {
     // Verificar se usuário já existe
-    const existingUser = await db.select().from(users).where(eq(users.email, email)).limit(1);
+    const existingUser = await db.select().from(users).where(eq(users.email, email.toLowerCase().trim())).limit(1);
     if (existingUser.length > 0) {
       throw new Error('Usuário já existe com este email');
     }
@@ -84,6 +88,12 @@ export class AuthService {
       throw new Error('Credenciais inválidas');
     }
 
+    // Senha trocada durante a verificação: o token sairia com data posterior à troca
+    const [current] = await db.select({ passwordHash: users.passwordHash }).from(users).where(eq(users.id, user.id)).limit(1);
+    if (current?.passwordHash !== user.passwordHash) {
+      throw new Error('Credenciais inválidas');
+    }
+
     // Gerar token
     const token = this.generateToken(user);
 
@@ -100,12 +110,19 @@ export class AuthService {
 
   static async verifyToken(token: string): Promise<AuthUser> {
     try {
-      const decoded = jwt.verify(token, getJwtSecret()) as { id: string };
+      const decoded = jwt.verify(token, getJwtSecret()) as { id: string; iat?: number; pwd?: number };
       
       // Buscar usuário atualizado
       const [user] = await db.select().from(users).where(eq(users.id, decoded.id)).limit(1);
       if (!user) {
         throw new Error('Usuário não encontrado');
+      }
+
+      // O token só vale para a senha com que foi emitido. Sem `pwd` (emitido por versão anterior), compara a data.
+      const version = passwordVersion(user.passwordChangedAt);
+      const outdated = decoded.pwd === undefined ? (decoded.iat ?? 0) < Math.floor(version / 1000) : decoded.pwd !== version;
+      if (outdated) {
+        throw new Error('Token expirado');
       }
 
       return {
@@ -136,7 +153,7 @@ export class AuthService {
     return this.generateToken(currentUser);
   }
 
-  static async updatePassword(userId: string, currentPassword: string, newPassword: string): Promise<void> {
+  static async updatePassword(userId: string, currentPassword: string, newPassword: string): Promise<string> {
     // Buscar usuário
     const [user] = await db.select().from(users).where(eq(users.id, userId)).limit(1);
     if (!user) {
@@ -157,13 +174,20 @@ export class AuthService {
     // Hash da nova senha
     const newPasswordHash = await bcrypt.hash(newPassword, 12);
 
-    // Atualizar senha
-    await db.update(users)
-      .set({ 
-        passwordHash: newPasswordHash,
-        updatedAt: new Date(),
-      })
-      .where(eq(users.id, userId));
+    // Atualizar senha e encerrar as demais sessões; a atual recebe um novo token
+    const changedAt = new Date();
+    const now = changedAt.toISOString();
+    await withTransaction(async (client) => {
+      // A senha conferida acima pode ter sido trocada durante o cálculo do hash
+      const updated = await client.query(
+        'UPDATE users SET password_hash = $1, password_changed_at = $2::timestamp, updated_at = $2::timestamp WHERE id = $3 AND password_hash = $4 RETURNING id',
+        [newPasswordHash, now, userId, user.passwordHash]
+      );
+      if (updated.rows.length === 0) throw new Error('Senha atual incorreta');
+      await client.query('DELETE FROM password_reset_tokens WHERE user_id = $1 AND used_at IS NULL', [userId]);
+    });
+
+    return this.generateToken({ ...user, passwordChangedAt: changedAt });
   }
 
   static async getUserById(userId: string): Promise<AuthUser | null> {
@@ -207,6 +231,7 @@ export class AuthService {
     email: string;
     name: string;
     emailVerified: boolean | null;
+    passwordChangedAt: Date | null;
   }): string {
     return jwt.sign(
       {
@@ -214,6 +239,7 @@ export class AuthService {
         email: user.email,
         name: user.name,
         emailVerified: user.emailVerified || false,
+        pwd: passwordVersion(user.passwordChangedAt),
       },
       getJwtSecret(),
       { expiresIn: getJwtExpiresIn() as SignOptions['expiresIn'] }

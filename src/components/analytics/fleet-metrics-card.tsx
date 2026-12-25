@@ -180,20 +180,6 @@ export function FleetMetricsCard({ data, loading, className }: FleetMetricsCardP
               </div>
               <p className="text-xs text-muted-foreground">Consumo estimado hoje</p>
             </div>
-
-            <div className="space-y-2">
-              <div className="flex items-center space-x-2">
-                <AlertTriangle className="h-4 w-4 text-red-600" />
-                <span className="text-sm text-muted-foreground">Manutenção</span>
-              </div>
-              <div className="text-2xl font-bold text-red-600">
-                {data.maintenanceAlerts?.value || 0}
-                <span className="text-sm font-normal text-muted-foreground ml-1">
-                  {data.maintenanceAlerts?.unit}
-                </span>
-              </div>
-              <p className="text-xs text-muted-foreground">Alertas pendentes</p>
-            </div>
           </div>
         </div>
 

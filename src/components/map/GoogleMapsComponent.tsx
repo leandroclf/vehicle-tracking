@@ -3,6 +3,8 @@ import { useLoadScript, GoogleMap, Marker, InfoWindow, TrafficLayer } from '@rea
 import { useState, useCallback, useRef, useEffect } from 'react';
 import { Vehicle } from '@/lib/vehicles-client';
 import { calculateCenter } from '@/lib/google-maps';
+import { toast } from 'sonner';
+import { authenticatedFetch } from '@/lib/auth/auth-context';
 import { libraries } from './GoogleMapsProvider';
 
 // Importando os tipos diretamente para uso interno
@@ -32,6 +34,13 @@ export type TrackedVehicle = Omit<Vehicle, 'status'> & {
   is_moving?: boolean;
   last_update?: string;
 };
+
+// Referências fixas: um [] novo a cada renderização reiniciaria os efeitos do mapa
+const NO_VEHICLES: TrackedVehicle[] = [];
+const NO_GEOFENCES: Geofence[] = [];
+
+const ROUTE_PAGE = 500;
+const MAX_ROUTE_POINTS = 10000;
 
 // Estilos para o mapa
 const mapContainerStyle = {
@@ -87,6 +96,14 @@ interface GoogleMapsComponentProps {
   showGroupedVehicles?: boolean;
 }
 
+interface RouteEvent {
+  id: number;
+  timestamp: string;
+  location?: { lat: number; lng: number };
+  speed?: number;
+  heading?: number;
+}
+
 // Componente de loading
 const LoadingComponent = () => (
   <div className="flex items-center justify-center h-full">
@@ -105,8 +122,8 @@ function GoogleMapsComponent({
   routeHistoryStartDate = null,
   routeHistoryEndDate = null,
   selectedVehicleId = null,
-  vehicles = [],
-  geofences = [],
+  vehicles = NO_VEHICLES,
+  geofences = NO_GEOFENCES,
   center = { lat: -15.7801, lng: -47.9292 },
   zoom = 5,
   onVehicleSelect,
@@ -157,7 +174,7 @@ function GoogleMapsComponent({
 
   // Atualizar estado de veículos quando as props mudarem
   useEffect(() => {
-    if (vehicles && vehicles.length > 0) {
+    if (vehicles) {
       // Converter TrackedVehicle para VehiclePosition (apenas veículos com posição conhecida)
       const vehiclePositions: VehiclePosition[] = vehicles.flatMap((v): VehiclePosition[] => {
         const lat = v.lat ?? v.last_position?.lat;
@@ -188,7 +205,7 @@ function GoogleMapsComponent({
 
   // Atualizar estado de geocercas quando as props mudarem
   useEffect(() => {
-    if (geofences && geofences.length > 0) {
+    if (geofences) {
       setGeofencesState(geofences);
     }
   }, [geofences]);
@@ -223,52 +240,52 @@ function GoogleMapsComponent({
     }
   }, [selectedGeofenceId, geofencesState, panTo]);
 
-  // Efeito para carregar o histórico de rotas (simulado por enquanto)
+  // Posições registradas do veículo no período (sem período, as mais recentes)
+  const routeFrom = routeHistoryStartDate?.toISOString();
+  const routeTo = routeHistoryEndDate?.toISOString();
   useEffect(() => {
-    if (routeHistoryVehicleId && showRouteHistory) {
-      // Só carregamos os pontos se a rota estiver visível
-      // Gerar pontos de rota simulados para o veículo selecionado
-      const now = new Date();
-      const mockRoutePoints: RoutePoint[] = [];
-      
-      // Criar uma rota simulada com 100 pontos
-      for (let i = 0; i < 100; i++) {
-        const timeOffset = i * 60 * 1000; // 1 minuto entre cada ponto
-        const timestamp = new Date(now.getTime() - timeOffset).toISOString();
-        
-        // Determinar posição simulada
-        const latOffset = (Math.sin(i / 10) * 0.01);
-        const lngOffset = (Math.cos(i / 10) * 0.01);
-        
-        // Aplicar offset ao veículo selecionado
-        const vehicle = vehiclesState.find(v => v.id === routeHistoryVehicleId);
-        if (!vehicle) continue;
-        
-        // Adicionar eventos em pontos específicos
-        let event: string | undefined = undefined;
-        if (i === 20) event = 'ignition_off';
-        if (i === 40) event = 'ignition_on';
-        if (i === 60) event = 'speeding';
-        if (i === 80) event = 'harsh_braking';
-        
-        mockRoutePoints.push({
-          id: `point-${i}`,
-          vehicleId: routeHistoryVehicleId,
-          lat: vehicle.lat + latOffset * i,
-          lng: vehicle.lng + lngOffset * i,
-          speed: Math.floor(Math.random() * 80),
-          heading: Math.floor(Math.random() * 360),
-          timestamp,
-          ignition: i < 20 || i > 40,
-          event,
-        });
+    setRoutePoints([]);
+    if (!routeHistoryVehicleId || !showRouteHistory) return;
+    const controller = new AbortController();
+    const loadPage = async (offset: number): Promise<RouteEvent[]> => {
+      params.set('offset', String(offset));
+      const response = await authenticatedFetch(`/api/vehicles/${routeHistoryVehicleId}/events?${params}`, { signal: controller.signal });
+      if (!response.ok) throw new Error(`Erro ${response.status}`);
+      return ((await response.json()) as { events: RouteEvent[] }).events;
+    };
+    const load = async () => {
+      const events = await loadPage(0);
+      let complete = events.length < ROUTE_PAGE;
+      // Com período definido, busca a rota inteira até o limite
+      while (routeFrom && !complete && events.length < MAX_ROUTE_POINTS) {
+        const page = await loadPage(events.length);
+        events.push(...page);
+        complete = page.length < ROUTE_PAGE;
       }
-      
-      setRoutePoints(mockRoutePoints);
-    } else {
-      setRoutePoints([]);
-    }
-  }, [routeHistoryVehicleId, vehiclesState, showRouteHistory]);
+      if (routeFrom && !complete) toast.warning(`O período tem mais de ${MAX_ROUTE_POINTS} posições. São exibidas as mais recentes.`);
+      return events;
+    };
+    const params = new URLSearchParams({ type: 'location_update', limit: String(ROUTE_PAGE) });
+    if (routeFrom) params.set('from', routeFrom);
+    if (routeTo) params.set('to', routeTo);
+    load()
+      .then((events) => {
+        if (controller.signal.aborted) return;
+        setRoutePoints(events.flatMap((event): RoutePoint[] => event.location ? [{
+          id: String(event.id),
+          vehicleId: routeHistoryVehicleId,
+          lat: event.location.lat,
+          lng: event.location.lng,
+          speed: event.speed ?? 0,
+          heading: event.heading ?? 0,
+          timestamp: event.timestamp,
+        }] : []).reverse());
+      })
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted) console.error('Erro ao carregar histórico de rota:', error);
+      });
+    return () => controller.abort();
+  }, [routeHistoryVehicleId, showRouteHistory, routeFrom, routeTo]);
 
   // Função para lidar com o clique em um marcador de veículo
   const handleMarkerClick = useCallback((vehicle: VehiclePosition) => {
@@ -497,7 +514,7 @@ function GoogleMapsComponent({
 
       {/* Controles adicionais */}
       {vehiclesState.length > 0 && (
-        <div className="absolute top-4 right-4 bg-white p-2 rounded shadow-md">
+        <div className="absolute top-4 right-4 bg-white dark:bg-gray-800 p-2 rounded shadow-md">
           <button
             className="bg-blue-500 text-white px-4 py-2 rounded hover:bg-blue-600"
             onClick={() => {

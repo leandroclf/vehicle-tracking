@@ -14,6 +14,8 @@ const notificationsSchema = z.object({
   time_threshold: z.number().int().min(0).max(60).default(15) // minutos
 });
 
+const DEFAULTS = notificationsSchema.parse({});
+
 // Handler para obter configurações de notificações
 export async function GET(request: NextRequest) {
   try {
@@ -33,17 +35,9 @@ export async function GET(request: NextRequest) {
       WHERE user_id = $1
     `;
     const settingsResult = await pool.query(settingsQuery, [userId]);
-    const settings = settingsResult.rows[0];
+    // O registro pode ter sido criado por outra tela, sem notificações
+    const notificationSettings = { ...DEFAULTS, ...settingsResult.rows[0]?.notifications };
 
-    // Se não encontrar configurações, retornar padrões
-    const notificationSettings = settings?.notifications || {
-      email_notifications: true,
-      push_notifications: true,
-      sms_notifications: false,
-      notification_types: ['geocerca', 'velocidade', 'bateria'],
-      time_threshold: 15
-    };
-    
     return NextResponse.json({ settings: { notifications: notificationSettings } });
     
   } catch (error) {
@@ -73,59 +67,19 @@ export async function PUT(request: NextRequest) {
     
     const notificationSettings = validationResult.data;
     
-    // Verificar se o usuário já tem configurações
-    const pool = getDbPool();
-    const checkQuery = `
-      SELECT user_id
-      FROM user_settings
-      WHERE user_id = $1
-    `;
-    const checkResult = await pool.query(checkQuery, [userId]);
-    const existingSettings = checkResult.rows[0];
+    const { rows: [saved] } = await getDbPool().query(
+      `INSERT INTO user_settings (user_id, notifications, updated_at)
+       VALUES ($1, $2, $3)
+       ON CONFLICT (user_id) DO UPDATE
+       SET notifications = EXCLUDED.notifications, updated_at = EXCLUDED.updated_at
+       RETURNING notifications`,
+      [userId, JSON.stringify(notificationSettings), new Date().toISOString()]
+    );
 
-    let result;
-    
-    // Se já existir, atualizar; caso contrário, inserir
-    if (existingSettings) {
-      // Atualizar configurações existentes
-      const updateQuery = `
-        UPDATE user_settings
-        SET notifications = $1, updated_at = $2
-        WHERE user_id = $3
-        RETURNING notifications
-      `;
-      const updateResult = await pool.query(updateQuery, [
-        JSON.stringify(notificationSettings),
-        new Date().toISOString(),
-        userId
-      ]);
-      result = { data: updateResult.rows[0], error: null };
-    } else {
-      // Inserir novas configurações
-      const insertQuery = `
-        INSERT INTO user_settings (
-          user_id, notifications, updated_at
-        ) VALUES ($1, $2, $3)
-        RETURNING notifications
-      `;
-      const insertResult = await pool.query(insertQuery, [
-        userId,
-        JSON.stringify(notificationSettings),
-        new Date().toISOString()
-      ]);
-      result = { data: insertResult.rows[0], error: null };
-    }
-    
-    // Verificar erro na operação
-    if (result.error) {
-      console.error('Erro ao salvar configurações de notificação:', result.error);
-      return NextResponse.json({ error: 'Erro ao salvar configurações' }, { status: 500 });
-    }
-    
     // Retornar configurações atualizadas
     return NextResponse.json({ 
       settings: { 
-        notifications: result.data.notifications 
+        notifications: saved.notifications 
       },
       message: 'Configurações de notificação atualizadas com sucesso'
     });

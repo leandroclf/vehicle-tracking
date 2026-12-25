@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils';
 import { SimpleTooltip } from '@/components/ui/Tooltip';
 import { useSidebar } from '@/lib/sidebar-context';
 import { useAuth } from '@/lib/auth';
+import { useNotifications } from '@/components/notifications/NotificationsProvider';
 import { 
   Home, 
   Map, 
@@ -21,6 +22,7 @@ import {
   ChevronLeft,
   ChevronRight,
   LayoutDashboard,
+  Lock,
   PanelTop
 } from 'lucide-react'; // Using lucide-react icons
 
@@ -44,14 +46,9 @@ export default function Sidebar({ className = '' }: SidebarProps) {
   const pathname = usePathname();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const { isSidebarCollapsed, toggleSidebar, isMobile } = useSidebar();
-  const [alertCount, setAlertCount] = useState(0);
+  const { unreadCount } = useNotifications();
   const { user } = useAuth();
   
-  // Simular alertas para exemplo
-  useEffect(() => {
-    setAlertCount(2);
-  }, []);
-
   // Fechar menu móvel ao navegar para nova página
   useEffect(() => {
     setIsMobileMenuOpen(false);
@@ -91,6 +88,13 @@ export default function Sidebar({ className = '' }: SidebarProps) {
       emoji: '🚚'
     },
     { 
+      name: 'Comandos', 
+      href: '/commands', 
+      icon: <Lock className="w-6 h-6" />,
+      ariaLabel: 'Enviar comandos remotos',
+      emoji: '🔒'
+    },
+    { 
       name: 'Geocercas', 
       href: '/dashboard/geofences', 
       icon: <MapPin className="w-6 h-6" />,
@@ -102,7 +106,7 @@ export default function Sidebar({ className = '' }: SidebarProps) {
       href: '/dashboard/alerts', 
       icon: <Bell className="w-6 h-6" />,
       ariaLabel: 'Visualizar alertas',
-      badge: alertCount,
+      badge: unreadCount,
       emoji: '🔔'
     },
     
@@ -162,7 +166,7 @@ export default function Sidebar({ className = '' }: SidebarProps) {
             <span className="text-xl mb-1">{item.emoji}</span> : 
             item.icon
           }
-          {item.badge && item.badge > 0 && (
+          {item.badge !== undefined && item.badge > 0 && (
             <span className={cn(
               "absolute bg-red-500 text-white text-xs rounded-full h-5 w-5 flex items-center justify-center animate-pulse",
               isMobile ? "top-0 right-0" : "-top-1 -right-1"
@@ -284,7 +288,7 @@ export default function Sidebar({ className = '' }: SidebarProps) {
                       >
                         <div className="relative">
                           <span className="text-xl">{item.emoji}</span>
-                          {item.badge && item.badge > 0 && (
+                          {item.badge !== undefined && item.badge > 0 && (
                             <span className="absolute -top-2 -right-2 bg-red-500 text-white text-xs rounded-full h-5 w-5 flex items-center justify-center animate-pulse">
                               {item.badge}
                             </span>
@@ -314,7 +318,7 @@ export default function Sidebar({ className = '' }: SidebarProps) {
                             {item.icon}
                           </div>
                         )}
-                        {item.badge && item.badge > 0 && (
+                        {item.badge !== undefined && item.badge > 0 && (
                           <span className={cn(
                             "absolute bg-red-500 text-white text-xs rounded-full h-5 w-5 flex items-center justify-center animate-pulse",
                             isMobile ? "top-0 right-0" : "-top-1 -right-1"

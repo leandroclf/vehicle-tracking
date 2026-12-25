@@ -51,8 +51,12 @@ export async function GET(request: NextRequest): Promise<NextResponse<HealthChec
     
     try {
       if (redis) {
-        await redis.ping();
-        redisStatus = 'connected';
+        // O cliente enfileira comandos sem prazo quando o Redis está fora do ar
+        const answered = await Promise.race([
+          redis.ping().then(() => true, () => false),
+          new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 2000)),
+        ]);
+        redisStatus = answered ? 'connected' : 'error';
       }
     } catch (error) {
       console.error('Erro ao verificar conexão com Redis:', error);

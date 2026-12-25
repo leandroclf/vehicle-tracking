@@ -4,6 +4,7 @@ import { Home, Map, Truck, Bell, Menu, Settings, FileText, MapPin, X, Layers, Ac
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useState, useEffect } from 'react';
+import { useNotifications } from '@/components/notifications/NotificationsProvider';
 
 interface NavItemProps {
   href: string;
@@ -62,14 +63,9 @@ interface BottomNavProps {
 export default function BottomNav({ onOpenMenu }: BottomNavProps) {
   const pathname = usePathname();
   const [expanded, setExpanded] = useState(false);
-  const [alertCount, setAlertCount] = useState(0);
+  const { unreadCount } = useNotifications();
   const [pageSection, setPageSection] = useState<'main' | 'monitoring' | 'reports'>('main');
   
-  // Simulação de alertas para demonstração
-  useEffect(() => {
-    // Simular recebimento de alertas
-    setAlertCount(3);
-  }, []);
 
   // Determinar qual seção está ativa com base no pathname
   useEffect(() => {
@@ -103,7 +99,7 @@ export default function BottomNav({ onOpenMenu }: BottomNavProps) {
       href: '/dashboard/alerts',
       icon: <Bell size={24} />,
       label: 'Alertas',
-      badge: alertCount
+      badge: unreadCount
     },
     {
       href: '#',
@@ -140,7 +136,7 @@ export default function BottomNav({ onOpenMenu }: BottomNavProps) {
       href: '/dashboard/alerts',
       icon: <Bell size={24} />,
       label: 'Alertas',
-      badge: alertCount
+      badge: unreadCount
     },
     {
       href: '#',

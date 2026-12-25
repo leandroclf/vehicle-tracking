@@ -2,7 +2,6 @@ import React, { useState, useEffect } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
-import { Input } from '@/components/ui/Input';
 import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
 import { Alert, AlertDescription } from '@/components/ui/Alert';
@@ -59,6 +58,20 @@ const COMMAND_CONFIG = {
     variant: 'default' as const,
     requiresConfirmation: true
   },
+  block_engine: {
+    label: 'Bloquear Motor',
+    description: 'Corta o motor. Recusado com o veículo em movimento',
+    icon: Lock,
+    variant: 'destructive' as const,
+    requiresConfirmation: true
+  },
+  unblock_engine: {
+    label: 'Desbloquear Motor',
+    description: 'Libera a partida do motor',
+    icon: Unlock,
+    variant: 'default' as const,
+    requiresConfirmation: true
+  },
   activate_siren: {
     label: 'Ativar Sirene',
     description: 'Liga a sirene do veículo',
@@ -89,12 +102,16 @@ const COMMAND_CONFIG = {
   },
   emergency_stop: {
     label: 'Parada de Emergência',
-    description: 'Para o veículo imediatamente (CUIDADO!)',
+    description: 'Corta o motor. Recusado com o veículo em movimento',
     icon: AlertTriangle,
     variant: 'destructive' as const,
     requiresConfirmation: true
   }
 } as const;
+
+// Fora da lista de envio: sirene e faróis dependem da instalação de cada veículo;
+// bloqueio do motor é o mesmo comando do bloqueio do veículo e aparece apenas no histórico
+const UNAVAILABLE = new Set<string>(['activate_siren', 'deactivate_siren', 'flash_lights', 'block_engine', 'unblock_engine']);
 
 const STATUS_CONFIG = {
   pending_confirmation: { label: 'Pendente', color: 'bg-yellow-500', icon: Clock },
@@ -142,10 +159,11 @@ export function VehicleRemoteControl({ vehicleId, vehicleName, isOnline }: Vehic
 
     try {
       const config = COMMAND_CONFIG[selectedCommand];
-      await createCommand(
+      const created = await createCommand(
         selectedCommand,
         config.requiresConfirmation
       );
+      setConfirmationToken(created?.confirmation_token ?? '');
       
       setSelectedCommand('');
       setIsDialogOpen(false);
@@ -229,13 +247,10 @@ export function VehicleRemoteControl({ vehicleId, vehicleName, isOnline }: Vehic
                   <p className="text-sm text-muted-foreground">
                     Expira em: {getTimeRemaining(pendingConfirmation.confirmation_expires_at ?? '')}
                   </p>
+                  {!confirmationToken && (
+                    <p className="text-sm">A confirmação só pode ser feita na tela que criou o comando. Crie outro para continuar.</p>
+                  )}
                   <div className="flex gap-2">
-                    <Input
-                      placeholder="Digite o token de confirmação"
-                      value={confirmationToken}
-                      onChange={(e) => setConfirmationToken(e.target.value)}
-                      className="max-w-xs"
-                    />
                     <Button 
                       onClick={handleConfirmCommand}
                       disabled={!confirmationToken.trim() || loading}
@@ -274,7 +289,7 @@ export function VehicleRemoteControl({ vehicleId, vehicleName, isOnline }: Vehic
                       <SelectValue placeholder="Selecione um comando" />
                     </SelectTrigger>
                     <SelectContent>
-                      {Object.entries(COMMAND_CONFIG).map(([key, config]) => {
+                      {Object.entries(COMMAND_CONFIG).filter(([key]) => !UNAVAILABLE.has(key)).map(([key, config]) => {
                         const Icon = config.icon;
                         return (
                           <SelectItem key={key} value={key}>
@@ -298,8 +313,7 @@ export function VehicleRemoteControl({ vehicleId, vehicleName, isOnline }: Vehic
                   <Alert>
                     <Shield className="h-4 w-4" />
                     <AlertDescription>
-                      Este comando requer confirmação dupla por segurança. 
-                      Você receberá um token para confirmar a ação.
+                      Depois de enviar, confirme o comando nesta tela em até 5 minutos.
                     </AlertDescription>
                   </Alert>
                 )}
@@ -360,6 +374,9 @@ export function VehicleRemoteControl({ vehicleId, vehicleName, isOnline }: Vehic
                         <div className="text-sm text-muted-foreground">
                           {formatDate(command.created_at)}
                         </div>
+                        {command.error_message && (
+                          <div className="text-sm text-red-600 dark:text-red-400">{command.error_message}</div>
+                        )}
                       </div>
                     </div>
                     

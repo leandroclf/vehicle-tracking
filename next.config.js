@@ -37,7 +37,8 @@ const nextConfig = {
     ]
   },
   compiler: {
-    removeConsole: process.env.NODE_ENV === 'production',
+    // Erros e avisos precisam chegar ao log do servidor
+    removeConsole: process.env.NODE_ENV === 'production' ? { exclude: ['error', 'warn'] } : false,
   },
   // Evita root incorreto quando há lockfile fora deste projeto
   outputFileTracingRoot: path.join(__dirname)

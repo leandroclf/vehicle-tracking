@@ -12,9 +12,6 @@ interface Report {
   end_date: string;
   status: 'processing' | 'completed' | 'error';
   created_at: string;
-  schedule?: {
-    frequency: 'daily' | 'weekly' | 'monthly';
-  };
 }
 
 interface ReportsByType {
@@ -24,12 +21,6 @@ interface ReportsByType {
 }
 
 interface ReportsByStatus {
-  name: string;
-  value: number;
-  color: string;
-}
-
-interface ReportsBySchedule {
   name: string;
   value: number;
   color: string;
@@ -49,11 +40,6 @@ export default function ReportSummary({ reports }: ReportSummaryProps) {
     'processing': '#FFBB28',
     'completed': '#00C49F',
     'error': '#FF8042'
-  };
-  
-  const SCHEDULE_COLORS = {
-    'scheduled': '#0088FE',
-    'not_scheduled': '#D0679D'
   };
 
   const getReportsByType = (): ReportsByType[] => {
@@ -142,20 +128,9 @@ export default function ReportSummary({ reports }: ReportSummaryProps) {
     ];
   };
   
-  const getReportsBySchedule = (): ReportsBySchedule[] => {
-    const scheduled = reports.filter(report => report.schedule).length;
-    const notScheduled = reports.length - scheduled;
-    
-    return [
-      { name: 'Agendados', value: scheduled, color: SCHEDULE_COLORS.scheduled },
-      { name: 'Não Agendados', value: notScheduled, color: SCHEDULE_COLORS.not_scheduled }
-    ];
-  };
-  
   const reportsByType = getReportsByType();
-  const reportsByStatus = getReportsByStatus();
-  const reportsByPeriod = getReportsByTimePeriod();
-  const reportsBySchedule = getReportsBySchedule();
+  const reportsByStatus = getReportsByStatus().filter(({ value }) => value > 0);
+  const reportsByPeriod = getReportsByTimePeriod().filter(({ value }) => value > 0);
   
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -235,32 +210,6 @@ export default function ReportSummary({ reports }: ReportSummaryProps) {
           </ResponsiveContainer>
         </div>
       </Card>
-      
-      <Card className="p-4">
-        <h3 className="text-lg font-semibold mb-4">Agendamento</h3>
-        <div className="h-[300px]">
-          <ResponsiveContainer width="100%" height="100%">
-            <PieChart>
-              <Pie
-                data={reportsBySchedule}
-                cx="50%"
-                cy="50%"
-                labelLine={false}
-                outerRadius={80}
-                fill="#8884d8"
-                dataKey="value"
-                label={({ name, percent }) => `${name}: ${(percent * 100).toFixed(0)}%`}
-              >
-                {reportsBySchedule.map((entry, index) => (
-                  <Cell key={`cell-${index}`} fill={entry.color} />
-                ))}
-              </Pie>
-              <Tooltip formatter={(value) => [`${value} relatório(s)`, '']} />
-              <Legend />
-            </PieChart>
-          </ResponsiveContainer>
-        </div>
-      </Card>
     </div>
   );
-} 
+}

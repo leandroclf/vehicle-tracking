@@ -2,13 +2,14 @@
 
 import { useState, useEffect, useRef, Fragment } from 'react';
 import { useRouter } from 'next/navigation';
+import { useAuth } from '@/lib/auth';
 import { Search, X, Truck, MapPin, Bell, Clock, ChevronRight } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
 // Tipos para os resultados da pesquisa
 interface SearchResult {
   id: string;
-  type: 'vehicle' | 'geofence' | 'alert' | 'report';
+  type: 'vehicle' | 'geofence' | 'alert';
   title: string;
   description?: string;
   path: string;
@@ -17,7 +18,7 @@ interface SearchResult {
 }
 
 interface SearchCategory {
-  type: 'vehicle' | 'geofence' | 'alert' | 'report';
+  type: 'vehicle' | 'geofence' | 'alert';
   label: string;
   icon: React.ReactNode;
   results: SearchResult[];
@@ -37,6 +38,8 @@ export function GlobalSearch({ className }: GlobalSearchProps) {
   const searchInputRef = useRef<HTMLInputElement>(null);
   const searchContainerRef = useRef<HTMLDivElement>(null);
   const router = useRouter();
+  const { token } = useAuth();
+  const [index, setIndex] = useState<SearchResult[]>([]);
 
   // Abrir pesquisa com atalho de teclado
   useEffect(() => {
@@ -112,154 +115,56 @@ export function GlobalSearch({ className }: GlobalSearchProps) {
     };
   }, [isOpen]);
 
-  // Simular busca de resultados
+  // Carrega os dados do usuário ao abrir; a filtragem é local
   useEffect(() => {
-    if (!searchQuery.trim() || searchQuery.length < 2) {
-      setSearchResults([]);
-      setTotalResults(0);
-      return;
-    }
-
-    const fetchResults = async () => {
-      setIsLoading(true);
-
-      // Simulação de busca - em produção, isso viria da API
-      setTimeout(() => {
-        const query = searchQuery.toLowerCase();
-
-        // Resultados simulados
-        const vehicleResults: SearchResult[] = ([
-          {
-            id: 'v1',
-            type: 'vehicle',
-            title: 'Caminhão 01',
-            description: 'Placa: ABC-1234 • Status: Em operação',
-            path: '/dashboard/vehicles/v1',
-            icon: <Truck className="h-4 w-4" />,
-            lastUpdated: 'Atualizado há 5 minutos'
-          },
-          {
-            id: 'v2',
-            type: 'vehicle',
-            title: 'Van de Entrega',
-            description: 'Placa: XYZ-5678 • Status: Em operação',
-            path: '/dashboard/vehicles/v2',
-            icon: <Truck className="h-4 w-4" />,
-            lastUpdated: 'Atualizado há 10 minutos'
-          }
-        ] as SearchResult[]).filter(item => 
-          item.title.toLowerCase().includes(query) || 
-          (item.description?.toLowerCase().includes(query) ?? false)
-        );
-
-        const geofenceResults: SearchResult[] = ([
-          {
-            id: 'g1',
-            type: 'geofence',
-            title: 'Centro de Distribuição',
-            description: 'São Paulo, SP • 5 veículos atualmente',
-            path: '/dashboard/geofences/g1',
-            icon: <MapPin className="h-4 w-4" />
-          },
-          {
-            id: 'g2',
-            type: 'geofence',
-            title: 'Zona de Entrega Norte',
-            description: 'Guarulhos, SP • 2 veículos atualmente',
-            path: '/dashboard/geofences/g2',
-            icon: <MapPin className="h-4 w-4" />
-          }
-        ] as SearchResult[]).filter(item => 
-          item.title.toLowerCase().includes(query) || 
-          (item.description?.toLowerCase().includes(query) ?? false)
-        );
-
-        const alertResults: SearchResult[] = ([
-          {
-            id: 'a1',
-            type: 'alert',
-            title: 'Alerta de Manutenção',
-            description: 'Caminhão 01 • Manutenção preventiva necessária',
-            path: '/dashboard/alerts/a1',
-            icon: <Bell className="h-4 w-4" />,
-            lastUpdated: 'Criado há 2 horas'
-          }
-        ] as SearchResult[]).filter(item => 
-          item.title.toLowerCase().includes(query) || 
-          (item.description?.toLowerCase().includes(query) ?? false)
-        );
-
-        const reportResults: SearchResult[] = ([
-          {
-            id: 'r1',
-            type: 'report',
-            title: 'Relatório de Consumo Mensal',
-            description: 'Outubro 2023 • Todos os veículos',
-            path: '/dashboard/reports/r1',
-            icon: <Clock className="h-4 w-4" />,
-            lastUpdated: 'Gerado há 5 dias'
-          }
-        ] as SearchResult[]).filter(item => 
-          item.title.toLowerCase().includes(query) || 
-          (item.description?.toLowerCase().includes(query) ?? false)
-        );
-
-        // Organizar resultados por categoria
-        const results: SearchCategory[] = [];
-
-        if (vehicleResults.length > 0) {
-          results.push({
-            type: 'vehicle',
-            label: 'Veículos',
-            icon: <Truck className="h-5 w-5" />,
-            results: vehicleResults
-          });
-        }
-
-        if (geofenceResults.length > 0) {
-          results.push({
-            type: 'geofence',
-            label: 'Geocercas',
-            icon: <MapPin className="h-5 w-5" />,
-            results: geofenceResults
-          });
-        }
-
-        if (alertResults.length > 0) {
-          results.push({
-            type: 'alert',
-            label: 'Alertas',
-            icon: <Bell className="h-5 w-5" />,
-            results: alertResults
-          });
-        }
-
-        if (reportResults.length > 0) {
-          results.push({
-            type: 'report',
-            label: 'Relatórios',
-            icon: <Clock className="h-5 w-5" />,
-            results: reportResults
-          });
-        }
-
-        setSearchResults(results);
-        setTotalResults(
-          vehicleResults.length +
-          geofenceResults.length +
-          alertResults.length +
-          reportResults.length
-        );
-        setIsLoading(false);
-      }, 300);
+    if (!isOpen || !token) return;
+    const controller = new AbortController();
+    const load = async <T,>(url: string): Promise<T> => {
+      const response = await fetch(url, { headers: { Authorization: `Bearer ${token}` }, signal: controller.signal });
+      if (!response.ok) throw new Error(`Erro ${response.status}`);
+      return (await response.json()) as T;
     };
+    setIsLoading(true);
+    Promise.all([
+      load<{ vehicles: Array<{ id: number; name: string; plate: string }> }>('/api/vehicles?limit=500'),
+      load<{ geofences: Array<{ id: string; name: string; description?: string }> }>('/api/geofences?limit=200'),
+      load<{ alerts: Array<{ id: number; title: string; vehicleName: string; vehiclePlate: string }> }>('/api/alerts?limit=200'),
+    ]).then(([vehicles, geofences, alerts]) => {
+      setIndex([
+        ...vehicles.vehicles.map((vehicle): SearchResult => ({
+          id: `vehicle-${vehicle.id}`, type: 'vehicle', title: vehicle.name, description: `Placa: ${vehicle.plate}`,
+          path: `/dashboard/vehicles/${vehicle.id}`, icon: <Truck className="h-4 w-4" />,
+        })),
+        ...geofences.geofences.map((geofence): SearchResult => ({
+          id: `geofence-${geofence.id}`, type: 'geofence', title: geofence.name, description: geofence.description,
+          path: '/dashboard/geofences', icon: <MapPin className="h-4 w-4" />,
+        })),
+        ...alerts.alerts.map((alert): SearchResult => ({
+          id: `alert-${alert.id}`, type: 'alert', title: alert.title, description: `${alert.vehicleName} • ${alert.vehiclePlate}`,
+          path: '/dashboard/alerts', icon: <Bell className="h-4 w-4" />,
+        })),
+      ]);
+    }).catch((error: unknown) => {
+      if (!controller.signal.aborted) console.error('Erro ao carregar dados da pesquisa:', error);
+    }).finally(() => {
+      if (!controller.signal.aborted) setIsLoading(false);
+    });
+    return () => controller.abort();
+  }, [isOpen, token]);
 
-    const debounceTimer = setTimeout(() => {
-      fetchResults();
-    }, 300);
-
-    return () => clearTimeout(debounceTimer);
-  }, [searchQuery]);
+  useEffect(() => {
+    const query = searchQuery.trim().toLowerCase();
+    const matches = query.length < 2 ? [] : index.filter((item) =>
+      item.title.toLowerCase().includes(query) || (item.description?.toLowerCase().includes(query) ?? false)
+    );
+    const categories: SearchCategory[] = [
+      { type: 'vehicle', label: 'Veículos', icon: <Truck className="h-5 w-5" />, results: matches.filter((item) => item.type === 'vehicle') },
+      { type: 'geofence', label: 'Geocercas', icon: <MapPin className="h-5 w-5" />, results: matches.filter((item) => item.type === 'geofence') },
+      { type: 'alert', label: 'Alertas', icon: <Bell className="h-5 w-5" />, results: matches.filter((item) => item.type === 'alert') },
+    ];
+    setSearchResults(categories.filter((category) => category.results.length > 0));
+    setTotalResults(matches.length);
+  }, [index, searchQuery]);
 
   // Navegação por teclado nos resultados
   useEffect(() => {

@@ -6,3 +6,4 @@ process.env.DATABASE_URL =
 process.env.JWT_SECRET =
   process.env.JWT_SECRET || 'integration-test-secret-key-with-32-chars!';
 process.env.NODE_ENV = 'test';
+process.env.COMMANDS_DISPATCH_ENABLED = 'true';

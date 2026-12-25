@@ -2,10 +2,11 @@
 
 import React, { createContext, useContext, useState, useEffect, ReactNode, useCallback, useRef } from 'react';
 import { useAuth } from '@/lib/auth';
+import { RealtimeConnectionManager } from '@/lib/realtime-connection-manager';
 import RealtimeNotifications from './RealtimeNotifications';
 
 // Tipos para as notificações
-export type NotificationType = 'alert' | 'vehicle' | 'geofence' | 'system' | 'info';
+export type NotificationType = 'alert' | 'warning' | 'vehicle' | 'geofence' | 'system' | 'info';
 
 export interface Notification {
   id: string;
@@ -14,28 +15,8 @@ export interface Notification {
   message: string;
   timestamp: string;
   read: boolean;
+  link?: string;
   data?: Record<string, any>;
-}
-
-// Interfaces para os tipos de dados
-interface Alert {
-  id: string;
-  message?: string;
-  timestamp?: string;
-  read?: boolean;
-  [key: string]: any;
-}
-
-interface Vehicle {
-  id: string;
-  name?: string;
-  [key: string]: any;
-}
-
-interface Geofence {
-  id: string;
-  name?: string;
-  [key: string]: any;
 }
 
 interface NotificationsContextType {
@@ -62,6 +43,7 @@ interface NotificationsProviderProps {
 
 export const NotificationsProvider: React.FC<NotificationsProviderProps> = ({ children }) => {
   const [notifications, setNotifications] = useState<Notification[]>([]);
+  const [latest, setLatest] = useState<Notification | null>(null);
   const { user, token } = useAuth();
   const userIdRef = useRef<string | null>(null);
   
@@ -73,150 +55,64 @@ export const NotificationsProvider: React.FC<NotificationsProviderProps> = ({ ch
   // Calcular o número de notificações não lidas
   const unreadCount = notifications.filter(n => !n.read).length;
 
-  // Handlers para diferentes tipos de notificações
-  const handleNewAlert = useCallback((newAlert: Alert) => {
-    const notification: Notification = {
-      id: newAlert.id,
-      type: 'alert',
-      title: 'Novo Alerta',
-      message: newAlert.message || 'Você recebeu um novo alerta',
-      timestamp: newAlert.timestamp || new Date().toISOString(),
-      read: false,
-      data: newAlert
-    };
-    setNotifications(prev => [notification, ...prev]);
-  }, []);
+  const userId = user?.id;
 
-  const handleVehicleUpdate = useCallback((updatedVehicle: Vehicle) => {
-    const notification: Notification = {
-      id: `vehicle-${updatedVehicle.id}-${Date.now()}`,
-      type: 'vehicle',
-      title: 'Atualização de Veículo',
-      message: `O veículo ${updatedVehicle.name || updatedVehicle.id} foi atualizado`,
-      timestamp: new Date().toISOString(),
-      read: false,
-      data: updatedVehicle
-    };
-    setNotifications(prev => [notification, ...prev]);
-  }, []);
+  const fetchNotifications = useCallback(async () => {
+    try {
+      const response = await fetch('/api/notifications', {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (!response.ok) throw new Error(`Erro ${response.status}`);
+      setNotifications((await response.json()) as Notification[]);
+    } catch (error) {
+      console.error('Erro ao buscar notificações:', error);
+    }
+  }, [token]);
 
-  const handleGeofenceUpdate = useCallback((geofence: Geofence) => {
-    const notification: Notification = {
-      id: `geofence-${geofence.id}-${Date.now()}`,
-      type: 'geofence',
-      title: 'Atualização de Geocerca',
-      message: `A geocerca ${geofence.name || geofence.id} foi atualizada`,
-      timestamp: new Date().toISOString(),
-      read: false,
-      data: geofence
-    };
-    setNotifications(prev => [notification, ...prev]);
-  }, []);
-
-  // Configurar WebSocket para receber atualizações em tempo real
   useEffect(() => {
-    if (!user) return;
+    if (!userId) {
+      setNotifications([]);
+      setLatest(null);
+      return;
+    }
+    void fetchNotifications();
 
-    const wsUrl = `${process.env.NEXT_PUBLIC_WS_URL || 'ws://localhost:3001'}/updates?userId=${user.id}`;
-    const ws = new WebSocket(wsUrl);
-
-    ws.onopen = () => {
-      console.log('WebSocket conectado para atualizações');
-    };
-
-    ws.onmessage = (event) => {
-      try {
-        const data = JSON.parse(event.data);
-        
-        switch (data.type) {
-          case 'alert':
-            if (data.event === 'INSERT') {
-              handleNewAlert(data.payload);
-            }
-            break;
-          case 'vehicle':
-            if (data.event === 'UPDATE') {
-              handleVehicleUpdate(data.payload);
-            }
-            break;
-          case 'geofence':
-            handleGeofenceUpdate(data.payload);
-            break;
-        }
-      } catch (error) {
-        console.error('Erro ao processar mensagem WebSocket:', error);
-      }
-    };
-
-    ws.onerror = (error) => {
-      console.error('Erro no WebSocket:', error);
-    };
-
-    ws.onclose = () => {
-      console.log('WebSocket desconectado');
-    };
-
-    return () => {
-      ws.close();
-    };
-  }, [user, handleNewAlert, handleVehicleUpdate, handleGeofenceUpdate]);
-
-  // Carregar notificações existentes
-  useEffect(() => {
-    if (!user) return;
-
-    const fetchNotifications = async () => {
-      try {
-        const authHeaders: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
-
-        // Buscar notificações da API
-        const notificationsResponse = await fetch('/api/notifications', { headers: authHeaders });
-        const notificationsData = notificationsResponse.ok ? await notificationsResponse.json() : [];
-
-        // Buscar alertas não lidos da API
-        const alertsResponse = await fetch(`/api/alerts?read=false`, { headers: authHeaders });
-        const alertsData = alertsResponse.ok
-          ? ((await alertsResponse.json()) as Array<Record<string, unknown>>)
-          : [];
-
-        // Converter alertas para o formato de notificação
-        const alertNotifications = alertsData?.map((alert: any) => ({
-          id: alert.id,
-          type: 'alert' as NotificationType,
-          title: 'Alerta',
-          message: alert.message || 'Novo alerta recebido',
-          timestamp: alert.timestamp || new Date().toISOString(),
-          read: Boolean(alert.read),
-          data: alert
-        })) || [];
-
-        // Combinar notificações e alertas
-        const allNotifications = [
-          ...(notificationsData as Notification[] || []),
-          ...alertNotifications
-        ].sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
-
-        setNotifications(allNotifications);
-      } catch (error) {
-        console.error('Erro ao buscar notificações:', error);
-      }
-    };
-
-    fetchNotifications();
-  }, [user, token]);
+    let connectedBefore = false;
+    const manager = new RealtimeConnectionManager(process.env.NEXT_PUBLIC_WS_URL || 'ws://localhost:3001', {
+      onConnectionStateChange: (state) => {
+        if (state !== 'CONNECTED') return;
+        // Ao reconectar, busca o que chegou durante a queda.
+        if (connectedBefore) void fetchNotifications();
+        connectedBefore = true;
+      },
+    });
+    void manager.subscribe({
+      entity: 'notifications',
+      event: 'INSERT',
+      callback: ({ data, timestamp }) => {
+        const notification: Notification = {
+          id: String(data.id),
+          type: data.type,
+          title: data.title,
+          message: data.message ?? '',
+          link: data.link,
+          timestamp: timestamp ?? new Date().toISOString(),
+          read: false,
+        };
+        setNotifications(prev => [notification, ...prev.filter(n => n.id !== notification.id)]);
+        setLatest(notification);
+      },
+    });
+    manager.connect();
+    return () => manager.cleanup();
+  }, [userId, fetchNotifications]);
 
   // Marcar uma notificação como lida
   const markAsRead = useCallback(async (id: string) => {
     try {
       if (!userIdRef.current) return;
       
-      // Verificar se é uma notificação do tipo alerta
-      const notification = notifications.find(n => n.id === id);
-      if (!notification) return;
-
-      const endpoint = notification.type === 'alert' ? '/api/alerts' : '/api/notifications';
-      
-      const response = await fetch(endpoint, {
+      const response = await fetch('/api/notifications', {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
@@ -236,7 +132,7 @@ export const NotificationsProvider: React.FC<NotificationsProviderProps> = ({ ch
     } catch (error) {
       console.error('Erro ao marcar notificação como lida:', error);
     }
-  }, [notifications, token]);
+  }, [token]);
 
   // Marcar todas as notificações como lidas
   const markAllAsRead = useCallback(async () => {
@@ -248,13 +144,6 @@ export const NotificationsProvider: React.FC<NotificationsProviderProps> = ({ ch
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       };
 
-      // Marcar todos os alertas como lidos
-      const alertsResponse = await fetch('/api/alerts/read-all', {
-        method: 'POST',
-        headers: authHeaders,
-        body: JSON.stringify({ userId: userIdRef.current }),
-      });
-
       // Marcar todas as notificações como lidas (PATCH sem ids = todas)
       const notificationsResponse = await fetch('/api/notifications', {
         method: 'PATCH',
@@ -262,7 +151,7 @@ export const NotificationsProvider: React.FC<NotificationsProviderProps> = ({ ch
         body: JSON.stringify({ read: true }),
       });
 
-      if (!alertsResponse.ok || !notificationsResponse.ok) {
+      if (!notificationsResponse.ok) {
         throw new Error('Erro ao marcar todas como lidas');
       }
 
@@ -298,7 +187,7 @@ export const NotificationsProvider: React.FC<NotificationsProviderProps> = ({ ch
       }}
     >
       {children}
-      <RealtimeNotifications />
+      <RealtimeNotifications notification={latest} onOpen={markAsRead} />
     </NotificationsContext.Provider>
   );
 };

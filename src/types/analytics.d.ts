@@ -34,7 +34,6 @@ export interface FleetMetrics {
   averageSpeed: MetricValue;
   totalDistance: MetricValue;
   fuelConsumption: MetricValue;
-  maintenanceAlerts: MetricValue;
 }
 
 // Métricas de utilização
@@ -46,8 +45,6 @@ export interface UsageMetrics {
     ranges: string[];
     values: number[];
   };
-  routeEfficiency: MetricValue;
-  idleTime: MetricValue;
 }
 
 // Métricas de segurança
@@ -56,7 +53,6 @@ export interface SecurityMetrics {
   geofenceViolations: MetricValue;
   unauthorizedAccess: MetricValue;
   emergencyAlerts: MetricValue;
-  maintenanceOverdue: MetricValue;
   riskScore: MetricValue;
 }
 

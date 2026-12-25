@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useMemo, useState, useEffect } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { Tabs } from '@/components/ui/Tabs';
 import { Badge } from '@/components/ui/Badge';
@@ -48,6 +48,14 @@ export default function MapPage() {
     updateGeofence, 
     deleteGeofence 
   } = useGeofences();
+
+  const trackedVehicles = useMemo(
+    () => vehicles.map((vehicle): TrackedVehicle => ({
+      ...vehicle,
+      status: vehicle.connection_status === 'online' ? 'online' : 'offline',
+    })),
+    [vehicles]
+  );
 
   // Função para lidar com a seleção de veículo
   const handleVehicleSelect = (vehicle: TrackedVehicle | null) => {
@@ -178,6 +186,10 @@ export default function MapPage() {
       content: (
         <div className="relative w-full h-[calc(100vh-220px)]">
           <GoogleMapsComponent
+            vehicles={trackedVehicles}
+            geofences={geofences}
+            center={mapCenter ?? undefined}
+            zoom={mapCenter ? mapZoom : undefined}
             mapType={mapType}
             showTraffic={showTraffic}
             showGeofences={showGeofences}
@@ -200,7 +212,7 @@ export default function MapPage() {
           {/* Floating button for map customization */}
           <div className="absolute top-4 right-4 flex flex-col gap-2">
             <button 
-              className="bg-white p-3 rounded-full shadow-md hover:bg-gray-100 transition-colors"
+              className="bg-white dark:bg-gray-800 p-3 rounded-full shadow-md hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
               onClick={toggleShowMapCustomization}
               title="Customização do mapa"
             >
@@ -212,6 +224,7 @@ export default function MapPage() {
           {showMapCustomization && (
             <div className="absolute top-4 right-16 z-10">
               <MapCustomizationPanel 
+                onClose={toggleShowMapCustomization}
                 onMapTypeChange={handleMapTypeChange}
                 onInfoDisplayChange={handleInfoDisplayChange}
                 onShowVehicleIndicators={setShowVehicleIndicators}
@@ -258,7 +271,8 @@ export default function MapPage() {
                   type="date"
                   className="p-2 border rounded-md bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-200 border-gray-300 dark:border-gray-600"
                   onChange={(e) => {
-                    const date = e.target.value ? new Date(e.target.value) : null;
+                    // Início do dia no fuso do usuário
+                    const date = e.target.value ? new Date(`${e.target.value}T00:00:00`) : null;
                     setRouteHistoryStartDate(date);
                   }}
                 />
@@ -266,7 +280,7 @@ export default function MapPage() {
                   type="date"
                   className="p-2 border rounded-md bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-200 border-gray-300 dark:border-gray-600"
                   onChange={(e) => {
-                    const date = e.target.value ? new Date(e.target.value) : null;
+                    const date = e.target.value ? new Date(`${e.target.value}T23:59:59.999`) : null;
                     setRouteHistoryEndDate(date);
                   }}
                 />
@@ -280,16 +294,6 @@ export default function MapPage() {
           >
             Mostrar Histórico
           </button>
-          <div className="bg-yellow-50 dark:bg-yellow-900/30 border-yellow-200 dark:border-yellow-700 border p-3 rounded-md mt-4">
-            <div className="flex items-start">
-              <AlertTriangle size={18} className="text-yellow-500 dark:text-yellow-400 mt-0.5 mr-2" />
-              <div>
-                <p className="text-sm text-gray-700 dark:text-gray-200">
-                  O histórico de rotas está disponível apenas para assinantes do plano &quot;Premium&quot; ou superior.
-                </p>
-              </div>
-            </div>
-          </div>
         </div>
       ),
     },
@@ -481,7 +485,7 @@ export default function MapPage() {
             <div className="bg-white dark:bg-gray-800 p-4 rounded-lg shadow">
               <h3 className="font-medium mb-3 text-gray-800 dark:text-gray-100">Atualizações</h3>
               <p className="text-sm text-gray-600 dark:text-gray-300 mb-3">
-                O mapa é atualizado automaticamente a cada 10 segundos para mostrar a posição mais recente dos veículos.
+                O mapa mostra a última posição transmitida por cada veículo e muda assim que chega uma nova.
               </p>
               <button
                 className="px-4 py-2 bg-blue-600 text-white rounded-md text-sm"
@@ -501,6 +505,10 @@ export default function MapPage() {
     return (
       <div className="w-full h-full">
         <GoogleMapsComponent
+          vehicles={trackedVehicles}
+          geofences={geofences}
+          center={mapCenter ?? undefined}
+          zoom={mapCenter ? mapZoom : undefined}
           mapType={mapType}
           showTraffic={showTraffic}
           showGeofences={showGeofences}

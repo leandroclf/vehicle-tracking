@@ -1,29 +1,29 @@
 "use client";
 
 import { useEffect } from 'react';
+import { useRealtimeContext } from '@/lib/providers/RealtimeProvider';
 import { useVehicles } from '@/lib/vehicles-client';
 
+const FALLBACK_INTERVAL_MS = 30000;
+
 /**
- * Componente invisível que atualiza dados em tempo real
- * Este componente não renderiza nada visível na interface,
- * mas gerencia atualizações de dados em tempo real
+ * Mantém a frota atualizada: relê o estado ao conectar, porque mudanças ocorridas
+ * durante a queda não são reenviadas, e consulta a API enquanto o canal está fora.
  */
 export const RealTimeUpdater = () => {
   const { refreshVehicles } = useVehicles();
+  const { isConnected } = useRealtimeContext();
 
   useEffect(() => {
-    // Atualizar dados a cada 10 segundos para simular dados em tempo real
-    const interval = setInterval(() => {
-      refreshVehicles();
-    }, 10000);
-
-    // Limpar intervalo quando o componente for desmontado
+    if (isConnected) {
+      void refreshVehicles();
+      return;
+    }
+    const interval = setInterval(() => void refreshVehicles(), FALLBACK_INTERVAL_MS);
     return () => clearInterval(interval);
-  }, [refreshVehicles]);
+  }, [isConnected, refreshVehicles]);
 
-  // Este componente não renderiza nada visualmente
   return null;
 };
 
-// Também exportar como default para compatibilidade
 export default RealTimeUpdater;

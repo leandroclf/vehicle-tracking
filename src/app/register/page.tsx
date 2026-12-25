@@ -9,12 +9,10 @@ import { Input } from '@/components/ui/Input';
 import { Alert } from '@/components/ui/Alert';
 import { Container } from '@/components/ui/Container';
 import { Card } from '@/components/ui/Card';
-import { SocialLoginButtons } from '@/components/auth/SocialLoginButtons';
-import { SocialAuthError } from '@/types/social-auth';
 
 function RegisterForm() {
   const router = useRouter();
-  const { signUp, socialLogin } = useAuth();
+  const { signUp } = useAuth();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
@@ -33,27 +31,6 @@ function RegisterForm() {
     } catch (err: any) {
       setError(err?.message || 'Ocorreu um erro ao tentar registrar');
       console.error('Erro ao registrar usuário:', err);
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const handleSocialSignup = async (provider: string) => {
-    setError(null);
-    setIsLoading(true);
-    
-    try {
-      // Simulação de tokens para demonstração
-      // Em produção, estes seriam obtidos do SDK do provedor
-      const accessToken = 'demo-access-token';
-      const idToken = provider === 'apple' || provider === 'google' ? 'demo-id-token' : undefined;
-      
-      await socialLogin(provider, accessToken, idToken);
-      router.push('/dashboard');
-    } catch (err: any) {
-      const socialError = err as SocialAuthError;
-      setError(socialError.message || 'Erro ao realizar registro social');
-      console.error('Erro de registro social:', socialError);
     } finally {
       setIsLoading(false);
     }
@@ -138,12 +115,6 @@ function RegisterForm() {
             >
               {isLoading ? 'Registrando...' : 'Criar Conta'}
             </Button>
-            
-            {/* Botões de registro social */}
-            <div className="mt-4">
-              <p className="text-center text-sm text-gray-600 dark:text-gray-400 mb-2">Ou registre-se com</p>
-              <SocialLoginButtons onSocialLogin={handleSocialSignup} isLoading={isLoading} />
-            </div>
             
             <div className="mt-6 text-center">
               <p className="text-gray-700 dark:text-gray-300">

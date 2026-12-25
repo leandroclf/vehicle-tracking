@@ -151,7 +151,7 @@ module.exports = {
       }
     },
     {
-      files: ["**/*.js", "server.js", "websocket-standalone.js", "ws-test.js", "scripts/**/*.js", "tracker-server/**/*.js"],
+      files: ["**/*.js", "server.js", "realtime/**/*.js", "scripts/**/*.js", "tracker-server/**/*.js"],
       rules: {
         "@typescript-eslint/no-require-imports": "off"
       }

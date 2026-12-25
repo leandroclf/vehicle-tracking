@@ -5,7 +5,7 @@ import { RealtimeConnectionManager, ConnectionState, LogLevel } from '../realtim
 import { RealtimeEvent } from '../realtime/websocket-client';
 
 // Tipos de entidades que podem ser monitoradas em tempo real
-export type RealtimeEntity = 'vehicles' | 'drivers' | 'geofences' | 'alerts' | 'reports' | 'notifications';
+export type RealtimeEntity = 'vehicle_status' | 'trips' | 'vehicles' | 'drivers' | 'geofences' | 'alerts' | 'reports' | 'notifications';
 
 // Tipos de eventos que podem ser monitorados
 export type RealtimeEventType = 'INSERT' | 'UPDATE' | 'DELETE' | '*';
@@ -67,11 +67,15 @@ export function useRealtimeConnection<T>(
   // Estado para armazenar estatísticas da conexão
   const [connectionStats, setConnectionStats] = useState<Record<string, any>>({});
   
-  // Inicializar o gerenciador de conexão
-  useEffect(() => {
+  // Os efeitos dos filhos executam antes dos efeitos do provedor: a primeira
+  // assinatura pode chegar antes da conexão, por isso a criação é sob demanda.
+  const getManager = useCallback((): RealtimeConnectionManager => {
+    if (managerRef.current) return managerRef.current;
+
     // Callback para mudanças de estado da conexão
     const handleConnectionStateChange = (state: ConnectionState) => {
       setConnectionState(state);
+      if (state === 'CONNECTED') setError(null);
       if (options.onConnectionStateChange) {
         options.onConnectionStateChange(state);
       }
@@ -93,7 +97,13 @@ export function useRealtimeConnection<T>(
     });
     
     managerRef.current = manager;
-    
+    return manager;
+  }, [wsUrl]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Conectar ao montar e liberar ao desmontar
+  useEffect(() => {
+    getManager().connect();
+
     // Atualizar estatísticas periodicamente
     const statsInterval = setInterval(() => {
       if (managerRef.current) {
@@ -109,19 +119,15 @@ export function useRealtimeConnection<T>(
         managerRef.current = null;
       }
     };
-  }, [wsUrl]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [getManager]);
   
   // Função para assinar um canal
   const subscribe = useCallback(async (
     config: SubscriptionConfig,
     callback: (payload: RealtimeEvent<T>) => void
   ): Promise<string> => {
-    if (!managerRef.current) {
-      throw new Error('Gerenciador de conexão não inicializado');
-    }
-    
     try {
-      const channelName = await managerRef.current.subscribe({
+      const channelName = await getManager().subscribe({
         entity: config.entity,
         event: config.event,
         schema: config.schema,
@@ -135,7 +141,7 @@ export function useRealtimeConnection<T>(
       setError(err instanceof Error ? err : new Error(String(err)));
       throw err;
     }
-  }, []);
+  }, [getManager]);
   
   // Função para cancelar assinatura de um canal
   const unsubscribe = useCallback(async (channelName: string): Promise<void> => {

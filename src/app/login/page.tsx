@@ -9,7 +9,6 @@ import { Input } from '@/components/ui/Input';
 import { Alert } from '@/components/ui/Alert';
 import { Container } from '@/components/ui/Container';
 import { Card } from '@/components/ui/Card';
-import { SocialLoginButtons } from '@/components/auth/SocialLoginButtons';
 
 function LoginForm() {
   const router = useRouter();
@@ -50,12 +49,6 @@ function LoginForm() {
     } finally {
       setIsLoading(false);
     }
-  };
-
-  const handleSocialLogin = async (provider: string) => {
-    setError(null);
-    setSuccess(null);
-    setError(`Login social com ${provider} requer configuração do provedor OAuth.`);
   };
 
   return (
@@ -119,9 +112,6 @@ function LoginForm() {
             >
               {isLoading ? 'Entrando...' : 'Entrar'}
             </Button>
-            
-            {/* Botões de login social */}
-            <SocialLoginButtons onSocialLogin={handleSocialLogin} isLoading={isLoading} />
             
             <div className="mt-6 text-center">
               <p className="text-gray-700 dark:text-gray-300">

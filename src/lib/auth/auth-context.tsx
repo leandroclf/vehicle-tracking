@@ -3,6 +3,7 @@
 import React, { createContext, useContext, useEffect, useState, ReactNode } from 'react';
 import { AuthUser, AuthClientService } from './auth-client';
 import { socialAuthService } from './social-auth-service';
+import { clearOfflineData } from '@/lib/offline-sync';
 import { toast } from 'sonner';
 import type { LinkedSocialAccount } from '@/types/social-auth';
 
@@ -39,6 +40,12 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 const TOKEN_KEY = 'auth_token';
 
+/** Encerra a sessão neste navegador, com o token e os dados offline da conta. */
+function discardSession(): Promise<void> {
+  localStorage.removeItem(TOKEN_KEY);
+  return clearOfflineData();
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
@@ -62,7 +69,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(userData);
     } catch (error) {
       console.error('Erro ao verificar autenticação:', error);
-      localStorage.removeItem(TOKEN_KEY);
+      void discardSession();
     } finally {
       setLoading(false);
     }
@@ -105,7 +112,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const signOut = () => {
-    localStorage.removeItem(TOKEN_KEY);
+    void discardSession();
     setToken(null);
     setUser(null);
     toast.success('Logout realizado com sucesso!');
@@ -214,6 +221,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         throw new Error(await extractErrorMessage(response, 'Erro ao atualizar senha'));
       }
 
+      // As sessões anteriores à troca deixam de valer; esta segue com o novo token
+      const data = (await response.json()) as { token?: string };
+      if (data.token) {
+        localStorage.setItem(TOKEN_KEY, data.token);
+        setToken(data.token);
+      }
+
       toast.success('Senha atualizada com sucesso!');
     } catch (error: any) {
       toast.error(error.message || 'Erro ao atualizar senha');
@@ -229,6 +243,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!token) return;
 
       const userData = await AuthClientService.verifyToken(token);
+      setToken(token);
       setUser(userData);
     } catch (error) {
       console.error('Erro ao atualizar dados do usuário:', error);
@@ -302,7 +317,7 @@ export async function authenticatedFetch(url: string, options: RequestInit = {})
   });
 
   if (response.status === 401) {
-    localStorage.removeItem(TOKEN_KEY);
+    await discardSession();
     window.location.href = '/login';
     throw new Error('Sessão expirada');
   }

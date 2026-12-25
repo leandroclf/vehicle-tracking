@@ -1,95 +1,20 @@
 "use client";
 
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { Bell, AlertCircle, AlertTriangle, Info, ChevronRight } from 'lucide-react';
+import { useAlerts } from '@/lib/alerts';
 import DashboardWidget from '../DashboardWidget';
 import { ScrollArea } from '@/components/ui/scroll-area';
 
-interface Alert {
-  id: string;
-  type: 'info' | 'warning' | 'critical';
-  message: string;
-  timestamp: string;
-  read: boolean;
-  vehicleId?: string;
-  vehicleName?: string;
-}
-
-// Mock de dados para exemplo
-const mockAlerts: Alert[] = [
-  {
-    id: '1',
-    type: 'critical',
-    message: 'Veículo ultrapassou limite de velocidade (120km/h)',
-    timestamp: new Date(Date.now() - 1000 * 60 * 15).toISOString(),
-    read: false,
-    vehicleId: 'v1',
-    vehicleName: 'Caminhão 137'
-  },
-  {
-    id: '2',
-    type: 'warning',
-    message: 'Veículo saiu da área permitida',
-    timestamp: new Date(Date.now() - 1000 * 60 * 45).toISOString(),
-    read: false,
-    vehicleId: 'v2',
-    vehicleName: 'Van 203'
-  },
-  {
-    id: '3',
-    type: 'info',
-    message: 'Manutenção programada agendada',
-    timestamp: new Date(Date.now() - 1000 * 60 * 120).toISOString(),
-    read: true,
-    vehicleId: 'v3',
-    vehicleName: 'Carro 456'
-  },
-  {
-    id: '4',
-    type: 'warning',
-    message: 'Bateria do rastreador abaixo de 20%',
-    timestamp: new Date(Date.now() - 1000 * 60 * 180).toISOString(),
-    read: false,
-    vehicleId: 'v4',
-    vehicleName: 'Moto 789'
-  },
-  {
-    id: '5',
-    type: 'critical',
-    message: 'Veículo com movimento suspeito detectado',
-    timestamp: new Date(Date.now() - 1000 * 60 * 210).toISOString(),
-    read: false,
-    vehicleId: 'v5',
-    vehicleName: 'Caminhão 456'
-  },
-  {
-    id: '6',
-    type: 'info',
-    message: 'Veículo entrou em área designada',
-    timestamp: new Date(Date.now() - 1000 * 60 * 240).toISOString(),
-    read: true,
-    vehicleId: 'v6',
-    vehicleName: 'Van 501'
-  }
-];
+type Severity = 'info' | 'warning' | 'critical';
 
 export default function AlertsWidget() {
-  const [alerts, setAlerts] = useState<Alert[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const { alerts, isLoading, error, fetchAlerts, markAsRead } = useAlerts();
   const [widgetSize, setWidgetSize] = useState<'small' | 'medium' | 'large' | 'full'>('medium');
   const [filter, setFilter] = useState<'all' | 'critical' | 'warning' | 'info'>('all');
-  const [selectedAlert, setSelectedAlert] = useState<string | null>(null);
+  const [selectedAlert, setSelectedAlert] = useState<number | null>(null);
   
-  // Em uma implementação real, aqui usaríamos uma API para buscar os alertas
-  useEffect(() => {
-    // Simulando carregamento de dados
-    setTimeout(() => {
-      setAlerts(mockAlerts);
-      setIsLoading(false);
-    }, 800);
-  }, []);
-  
-  const getAlertIcon = (type: Alert['type']) => {
+  const getAlertIcon = (type: Severity) => {
     switch (type) {
       case 'critical':
         return <AlertCircle className="w-5 h-5 text-red-500" />;
@@ -98,7 +23,7 @@ export default function AlertsWidget() {
       case 'info':
         return <Info className="w-5 h-5 text-blue-500" />;
       default:
-        return <Info className="w-5 h-5 text-gray-500" />;
+        return <Info className="w-5 h-5 text-gray-500 dark:text-gray-400" />;
     }
   };
   
@@ -114,35 +39,20 @@ export default function AlertsWidget() {
     return `${Math.floor(diffMins / 1440)}d atrás`;
   };
   
-  const handleRefresh = () => {
-    setIsLoading(true);
-    // Em uma implementação real, recarregaríamos os dados da API
-    setTimeout(() => {
-      setAlerts(mockAlerts);
-      setIsLoading(false);
-    }, 800);
-  };
-
-  const handleAlertClick = (alertId: string) => {
+  const handleAlertClick = (alertId: number) => {
     setSelectedAlert(selectedAlert === alertId ? null : alertId);
-    
-    // Marcar como lido
-    setAlerts(prevAlerts => 
-      prevAlerts.map(alert => 
-        alert.id === alertId ? { ...alert, read: true } : alert
-      )
-    );
+    void markAsRead(alertId);
   };
   
   const filteredAlerts = alerts.filter(alert => {
     if (filter === 'all') return true;
-    return alert.type === filter;
+    return alert.severity === filter;
   });
 
   const alertCounts = {
-    critical: alerts.filter(a => a.type === 'critical').length,
-    warning: alerts.filter(a => a.type === 'warning').length,
-    info: alerts.filter(a => a.type === 'info').length,
+    critical: alerts.filter(a => a.severity === 'critical').length,
+    warning: alerts.filter(a => a.severity === 'warning').length,
+    info: alerts.filter(a => a.severity === 'info').length,
     all: alerts.length
   };
   
@@ -153,7 +63,7 @@ export default function AlertsWidget() {
       size={widgetSize}
       onSizeChange={setWidgetSize}
       isLoading={isLoading}
-      onRefresh={handleRefresh}
+      onRefresh={fetchAlerts}
       refreshInterval={60000} // Atualiza a cada minuto
       className="flex flex-col"
     >
@@ -206,7 +116,7 @@ export default function AlertsWidget() {
         <div className="space-y-2 pr-2">
           {filteredAlerts.length === 0 ? (
             <div className="py-6 text-center text-gray-500 dark:text-gray-400">
-              Nenhum alerta {filter !== 'all' ? `do tipo ${filter}` : ''} encontrado
+              {error ?? `Nenhum alerta ${filter !== 'all' ? `do tipo ${filter} ` : ''}encontrado`}
             </div>
           ) : (
             filteredAlerts.map(alert => (
@@ -214,9 +124,9 @@ export default function AlertsWidget() {
                 key={alert.id}
                 className={`
                   rounded-lg transition-all duration-200 cursor-pointer
-                  ${!alert.read 
+                  ${!alert.acknowledged 
                     ? 'bg-gray-50 dark:bg-gray-800/50 border-l-4 border-' + 
-                      (alert.type === 'critical' ? 'red' : alert.type === 'warning' ? 'amber' : 'blue') + 
+                      (alert.severity === 'critical' ? 'red' : alert.severity === 'warning' ? 'amber' : 'blue') + 
                       '-500'
                     : 'hover:bg-gray-50 dark:hover:bg-gray-800/30'
                   }
@@ -226,7 +136,7 @@ export default function AlertsWidget() {
               >
                 <div className="flex items-start p-3">
                   <div className="flex-shrink-0 mt-0.5">
-                    {getAlertIcon(alert.type)}
+                    {getAlertIcon(alert.severity)}
                   </div>
                   <div className="ml-3 flex-grow">
                     <p className="text-sm font-medium text-gray-900 dark:text-gray-100">
@@ -248,14 +158,7 @@ export default function AlertsWidget() {
                     <div className="pt-2">
                       <p className="mb-1"><strong>ID do Veículo:</strong> {alert.vehicleId || 'N/A'}</p>
                       <p className="mb-1"><strong>Horário:</strong> {new Date(alert.timestamp).toLocaleString()}</p>
-                      <p><strong>Status:</strong> {alert.read ? 'Lido' : 'Não lido'}</p>
-                      {alert.type === 'critical' && (
-                        <div className="mt-2 flex justify-end">
-                          <button className="text-xs bg-red-600 text-white px-3 py-1 rounded hover:bg-red-700">
-                            Ação Imediata
-                          </button>
-                        </div>
-                      )}
+                      <p><strong>Status:</strong> {alert.acknowledged ? 'Lido' : 'Não lido'}</p>
                     </div>
                   </div>
                 )}

@@ -1,12 +1,14 @@
 'use client';
 
-import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import React, { createContext, useContext, useReducer, useState, useEffect, ReactNode } from 'react';
+import { initialSidebarState, isCollapsed, sidebarReducer, storeToggle } from './sidebar-preference';
 import { getFromStorage, saveToStorage } from './utils';
 
 // Definição da interface do contexto
 interface SidebarContextType {
   isSidebarCollapsed: boolean;
   toggleSidebar: () => void;
+  /** Define a preferência da tela larga; em tela pequena o menu não muda */
   setSidebarCollapsed: (collapsed: boolean) => void;
   sidebarLayout: number[];
   updateSidebarLayout: (sizes: number[]) => void;
@@ -36,32 +38,17 @@ export const SIDEBAR_LAYOUT_KEY = 'sidebar-layout-sizing';
 export const SIDEBAR_COLLAPSED_KEY = 'sidebar-collapsed';
 
 export function SidebarProvider({ children, initialMobile = false }: SidebarProviderProps) {
-  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+  const [sidebar, dispatch] = useReducer(sidebarReducer, initialMobile, initialSidebarState);
+  const { isMobile } = sidebar;
   const [sidebarLayout, setSidebarLayout] = useState<number[]>([15, 85]);
-  const [isMobile, setIsMobile] = useState(initialMobile);
 
   // Verificar o tamanho da tela
   useEffect(() => {
-    const checkIfMobile = () => {
-      const isMobileView = window.innerWidth < 768;
-      setIsMobile(isMobileView);
-      
-      // Em dispositivos móveis, o sidebar começa colapsado
-      if (isMobileView) {
-        setIsSidebarCollapsed(true);
-      }
-    };
-    
+    const checkIfMobile = () => dispatch({ type: 'resize', isMobile: window.innerWidth < 768 });
+
     // Se não foi fornecido initialMobile, detectamos automaticamente
-    if (!initialMobile) {
-      checkIfMobile();
-    } else {
-      // Se fornecido initialMobile como true, iniciamos com sidebar colapsado
-      if (initialMobile) {
-        setIsSidebarCollapsed(true);
-      }
-    }
-    
+    if (!initialMobile) checkIfMobile();
+
     window.addEventListener('resize', checkIfMobile);
     
     return () => window.removeEventListener('resize', checkIfMobile);
@@ -74,27 +61,27 @@ export function SidebarProvider({ children, initialMobile = false }: SidebarProv
       setSidebarLayout(savedLayout);
     }
     
-    const savedCollapsedState = getFromStorage<boolean>(SIDEBAR_COLLAPSED_KEY, false);
-    if (!isMobile) {
-      setIsSidebarCollapsed(savedCollapsedState);
-    }
+    const savedCollapsed = getFromStorage<boolean | null>(SIDEBAR_COLLAPSED_KEY, null);
+    if (savedCollapsed !== null) dispatch({ type: 'setWide', collapsed: savedCollapsed });
   }, [isMobile]);
+
+  const setSidebarCollapsed = (collapsed: boolean) => {
+    saveToStorage(SIDEBAR_COLLAPSED_KEY, collapsed);
+    dispatch({ type: 'setWide', collapsed });
+  };
 
   // Alternar o estado do sidebar
   const toggleSidebar = () => {
-    const newState = !isSidebarCollapsed;
-    setIsSidebarCollapsed(newState);
-    saveToStorage(SIDEBAR_COLLAPSED_KEY, newState);
+    storeToggle(sidebar, (collapsed) => saveToStorage(SIDEBAR_COLLAPSED_KEY, collapsed));
+    dispatch({ type: 'toggle' });
   };
 
-  // Atualizar layout do sidebar
+  // Atualizar layout do sidebar; em tela pequena, não altera a preferência guardada
   const updateSidebarLayout = (sizes: number[]) => {
-    if (sizes[0] < 10) {
-      setIsSidebarCollapsed(true);
-      saveToStorage(SIDEBAR_COLLAPSED_KEY, true);
-    } else {
-      setIsSidebarCollapsed(false);
-      saveToStorage(SIDEBAR_COLLAPSED_KEY, false);
+    if (isMobile) return;
+    const collapsed = sizes[0] < 10;
+    setSidebarCollapsed(collapsed);
+    if (!collapsed) {
       setSidebarLayout(sizes);
       saveToStorage(SIDEBAR_LAYOUT_KEY, sizes);
     }
@@ -102,12 +89,9 @@ export function SidebarProvider({ children, initialMobile = false }: SidebarProv
 
   return (
     <SidebarContext.Provider value={{
-      isSidebarCollapsed,
+      isSidebarCollapsed: isCollapsed(sidebar),
       toggleSidebar,
-      setSidebarCollapsed: (collapsed) => {
-        setIsSidebarCollapsed(collapsed);
-        saveToStorage(SIDEBAR_COLLAPSED_KEY, collapsed);
-      },
+      setSidebarCollapsed,
       sidebarLayout,
       updateSidebarLayout,
       isMobile

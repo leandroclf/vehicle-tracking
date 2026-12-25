@@ -6,7 +6,6 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Alert } from '@/components/ui/Alert';
 import ProtectedRoute from '@/components/auth/ProtectedRoute';
-import MfaSettings from '@/components/auth/mfa-settings';
 
 export default function ProfilePage() {
   return (
@@ -17,7 +16,7 @@ export default function ProfilePage() {
 }
 
 function ProfileContent() {
-  const { user, isAuthenticated, isLoading, token } = useAuth();
+  const { user, isAuthenticated, isLoading, token, refreshUser } = useAuth();
   const [name, setName] = useState('');
   const [lastName, setLastName] = useState('');
   const [email, setEmail] = useState('');
@@ -147,9 +146,15 @@ function ProfileContent() {
         success: boolean; 
         error?: string;
         message?: string;
+        token?: string;
       };
 
       if (response.ok && data.success) {
+        // As sessões anteriores à troca deixam de valer; esta segue com o novo token
+        if (data.token) {
+          localStorage.setItem('auth_token', data.token);
+          await refreshUser();
+        }
         setPasswordMessage({ 
           type: 'success', 
           text: data.message || 'Senha atualizada com sucesso! Use sua nova senha no próximo login.' 
@@ -411,7 +416,9 @@ function ProfileContent() {
             <div className="mb-6">
               <h3 className="text-lg font-medium mb-4 text-gray-800 dark:text-gray-200">Configurações de Segurança</h3>
               <div className="bg-gray-50 dark:bg-gray-900 rounded-lg p-4">
-                <MfaSettings />
+                <p className="text-sm text-gray-600 dark:text-gray-400">
+                  A autenticação em dois fatores ainda não está disponível nesta versão.
+                </p>
               </div>
             </div>
             

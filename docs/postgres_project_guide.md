@@ -365,17 +365,13 @@ export const sessions = pgTable('sessions', {
 
 ### 4.3 Migrations
 
-Gerar migrations:
+Escreva a migração em `drizzle/NNNN_nome.sql`, idempotente e aditiva, e registre-a em `drizzle/meta/_journal.json`. Aplique com:
 
 ```bash
-npx drizzle-kit generate:pg
+pnpm run migrate
 ```
 
-Aplicar migrations:
-
-```bash
-npx drizzle-kit push:pg
-```
+Não use `drizzle-kit generate:pg` nem `push:pg`: `src/lib/schema.ts` não declara os índices, as constraints e as tabelas de pagamento, e o último snapshot é o da migração 0000. O `push:pg` removeria objetos em uso.
 
 ### 4.4 Conexão com PostgreSQL
 

@@ -10,6 +10,8 @@ const preferencesSchema = z.object({
   dashboard_layout: z.enum(['compact', 'detailed', 'grid']).default('detailed'),
   favorite_vehicles: z.array(z.string()).default([]),
   default_page: z.enum(['dashboard', 'map', 'vehicles', 'reports']).default('dashboard'),
+  distance_unit: z.enum(['km', 'mi']).default('km'),
+  language: z.enum(['pt-BR', 'en-US', 'es']).default('pt-BR'),
   map_settings: z.object({
     default_zoom: z.number().int().min(1).max(20).default(13),
     show_traffic: z.boolean().default(true),
@@ -17,6 +19,8 @@ const preferencesSchema = z.object({
     style: z.enum(['standard', 'satellite', 'terrain', 'night']).default('standard')
   }).default({})
 });
+
+const DEFAULTS = preferencesSchema.parse({});
 
 // Função para estruturar respostas de erro de forma consistente
 function errorResponse(message: string, details?: any, status: number = 400) {
@@ -59,25 +63,14 @@ export async function GET(request: NextRequest) {
       WHERE user_id = $1
     `;
     const settingsResult = await pool.query(settingsQuery, [userId]);
-    const userSettings = settingsResult.rows[0];
-
-    // Se não existirem preferências, retornar valores padrão
-    const defaultPreferences = {
-      theme: 'system',
-      sidebar_collapsed: false,
-      dashboard_layout: 'detailed',
-      favorite_vehicles: [],
-      default_page: 'dashboard',
-      map_settings: {
-        default_zoom: 13,
-        show_traffic: true,
-        show_weather: false,
-        style: 'standard'
-      }
+    // O registro pode ter só parte das chaves, conforme a tela que o criou
+    const stored = settingsResult.rows[0]?.preferences ?? {};
+    const preferences = {
+      ...DEFAULTS,
+      ...stored,
+      map_settings: { ...DEFAULTS.map_settings, ...stored.map_settings },
     };
-    
-    const preferences = userSettings?.preferences || defaultPreferences;
-    
+
     return successResponse({ preferences });
     
   } catch (error) {
@@ -114,76 +107,17 @@ export async function PUT(request: NextRequest) {
     
     const preferencesData = preferencesResult.data;
     
-    // Verificar se o usuário já tem configurações
-    const pool = getDbPool();
-    const checkQuery = `
-      SELECT preferences
-      FROM user_settings
-      WHERE user_id = $1
-    `;
-    const checkResult = await pool.query(checkQuery, [userId]);
-    const existingSettings = checkResult.rows[0];
-    const checkError = null;
-    
-    if (checkError) {
-      console.error('Erro ao verificar configurações existentes:', checkError);
-      return errorResponse('Erro ao verificar configurações existentes', undefined, 500);
-    }
-    
-    let result;
-    
-    if (existingSettings) {
-      // Mesclar preferências existentes com as novas
-      const updatedPreferences = {
-        ...existingSettings.preferences,
-        ...preferencesData
-      };
-      
-      // Atualizar registro existente
-      const updateQuery = `
-        UPDATE user_settings
-        SET preferences = $1, updated_at = $2
-        WHERE user_id = $3
-        RETURNING preferences
-      `;
-      const updateResult = await pool.query(updateQuery, [
-        JSON.stringify(updatedPreferences),
-        new Date().toISOString(),
-        userId
-      ]);
-      const data = updateResult.rows[0];
-      const updateError = null;
-      
-      if (updateError) {
-        console.error('Erro ao atualizar preferências:', updateError);
-        return errorResponse('Erro ao atualizar preferências', undefined, 500);
-      }
-      
-      result = data;
-    } else {
-      // Criar novo registro
-      const insertQuery = `
-        INSERT INTO user_settings (
-          user_id, preferences, updated_at
-        ) VALUES ($1, $2, $3)
-        RETURNING preferences
-      `;
-      const insertResult = await pool.query(insertQuery, [
-        userId,
-        JSON.stringify(preferencesData),
-        new Date().toISOString()
-      ]);
-      const data = insertResult.rows[0];
-      const insertError = null;
-      
-      if (insertError) {
-        console.error('Erro ao criar registro de preferências:', insertError);
-        return errorResponse('Erro ao salvar preferências', undefined, 500);
-      }
-      
-      result = data;
-    }
-    
+    // Mescla com o que já existe, sem perder as chaves de outras telas
+    const { rows: [result] } = await getDbPool().query(
+      `INSERT INTO user_settings (user_id, preferences, updated_at)
+       VALUES ($1, $2, $3)
+       ON CONFLICT (user_id) DO UPDATE
+       SET preferences = COALESCE(user_settings.preferences, '{}'::jsonb) || EXCLUDED.preferences,
+           updated_at = EXCLUDED.updated_at
+       RETURNING preferences`,
+      [userId, JSON.stringify(preferencesData), new Date().toISOString()]
+    );
+
     return successResponse(
       { preferences: result.preferences },
       'Preferências atualizadas com sucesso'

@@ -4,6 +4,7 @@
  */
 
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { authenticatedFetch } from '@/lib/auth/auth-context';
 import {
   FleetMetrics,
   UsageMetrics,
@@ -27,7 +28,7 @@ interface AnalyticsData {
 interface UseAnalyticsDashboardOptions {
   refreshInterval?: number;
   autoRefresh?: boolean;
-  filters?: DashboardConfig['filters'];
+  filters?: DashboardFilterValues;
 }
 
 interface UseAnalyticsDashboardReturn {
@@ -36,30 +37,43 @@ interface UseAnalyticsDashboardReturn {
   loading: boolean;
   error: string | null;
   lastUpdated: Date | null;
-  filters: DashboardConfig['filters'];
+  filters: DashboardFilterValues;
 
   // Actions
   refreshData: () => Promise<void>;
   updateConfig: (config: DashboardConfig) => Promise<void>;
   exportData: (type: 'analytics' | 'raw_data' | 'report', format: 'csv' | 'excel' | 'json') => Promise<string>;
+  checkThresholds: (thresholds: Record<string, number>) => Promise<ThresholdCheck>;
+  /** Só os alertas. Para saber se houve verificação, use checkThresholds. */
   checkAlerts: (thresholds: Record<string, number>) => Promise<AnalyticsAlert[]>;
 
   // State management
-  setFilters: (filters: DashboardConfig['filters']) => void;
+  setFilters: (filters: DashboardFilterValues) => void;
   setRefreshInterval: (interval: number) => void;
   toggleAutoRefresh: () => void;
 }
 
-const DEFAULT_FILTERS: DashboardConfig['filters'] = {
-  dateRange: {
-    start: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString(),
-    end: new Date().toISOString(),
-    preset: 'month'
-  },
-  vehicles: [],
-  drivers: [],
-  routes: []
-};
+export interface DashboardFilterValues {
+  /** Vazio: frota inteira */
+  vehicles: number[];
+  /** Últimos dias, contados a cada consulta */
+  days?: number;
+}
+
+export interface ThresholdCheck {
+  alerts: AnalyticsAlert[];
+  /** Limites aplicados; sem veículo com leitura, a ausência de alerta não prova nada */
+  evaluated: Record<string, { vehiclesWithData: number; vehicles: number }>;
+  notEvaluated: string[];
+}
+
+const toApiFilters = ({ vehicles, days }: DashboardFilterValues) => ({
+  vehicles,
+  ...(days ? { dateRange: { start: new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString() } } : {}),
+});
+
+// Sem período, cada métrica usa a própria janela
+const DEFAULT_FILTERS: DashboardFilterValues = { vehicles: [] };
 
 export function useAnalyticsDashboard(
   options: UseAnalyticsDashboardOptions = {}
@@ -76,7 +90,7 @@ export function useAnalyticsDashboard(
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
-  const [currentFilters, setCurrentFilters] = useState<DashboardConfig['filters']>(() => initialFilters ?? DEFAULT_FILTERS);
+  const [currentFilters, setCurrentFilters] = useState<DashboardFilterValues>(() => initialFilters ?? DEFAULT_FILTERS);
   const [currentRefreshInterval, setCurrentRefreshInterval] = useState(refreshInterval);
   const [isAutoRefreshEnabled, setIsAutoRefreshEnabled] = useState(autoRefresh);
 
@@ -99,10 +113,10 @@ export function useAnalyticsDashboard(
       const params = new URLSearchParams({ type });
       
       if (currentFilters) {
-        params.append('filters', JSON.stringify(currentFilters));
+        params.append('filters', JSON.stringify(toApiFilters(currentFilters)));
       }
 
-      const response = await fetch(`/api/analytics/metrics?${params}`, {
+      const response = await authenticatedFetch(`/api/analytics/metrics?${params}`, {
         signal: abortControllerRef.current.signal
       });
 
@@ -135,7 +149,7 @@ export function useAnalyticsDashboard(
    */
   const fetchConfig = useCallback(async () => {
     try {
-      const response = await fetch('/api/analytics/dashboard/config');
+      const response = await authenticatedFetch('/api/analytics/dashboard/config');
       
       if (!response.ok) {
         throw new Error(`Erro ${response.status}: ${response.statusText}`);
@@ -169,7 +183,7 @@ export function useAnalyticsDashboard(
    */
   const updateConfig = useCallback(async (newConfig: DashboardConfig) => {
     try {
-      const response = await fetch('/api/analytics/dashboard/config', {
+      const response = await authenticatedFetch('/api/analytics/dashboard/config', {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json'
@@ -203,7 +217,7 @@ export function useAnalyticsDashboard(
     format: 'csv' | 'excel' | 'json'
   ): Promise<string> => {
     try {
-      const response = await fetch('/api/analytics/export', {
+      const response = await authenticatedFetch('/api/analytics/export', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json'
@@ -211,7 +225,7 @@ export function useAnalyticsDashboard(
         body: JSON.stringify({
           type,
           format,
-          filters: currentFilters
+          filters: toApiFilters(currentFilters)
         })
       });
 
@@ -236,9 +250,9 @@ export function useAnalyticsDashboard(
   /**
    * Verifica alertas
    */
-  const checkAlerts = useCallback(async (thresholds: Record<string, number>): Promise<AnalyticsAlert[]> => {
+  const checkThresholds = useCallback(async (thresholds: Record<string, number>): Promise<ThresholdCheck> => {
     try {
-      const response = await fetch('/api/analytics/alerts/check', {
+      const response = await authenticatedFetch('/api/analytics/metrics', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json'
@@ -250,13 +264,13 @@ export function useAnalyticsDashboard(
         throw new Error(`Erro ${response.status}: ${response.statusText}`);
       }
 
-      const result: AnalyticsApiResponse<{ alerts: AnalyticsAlert[] }> = await response.json();
+      const result: AnalyticsApiResponse<{ alerts: AnalyticsAlert[] }> & Omit<ThresholdCheck, 'alerts'> = await response.json();
 
       if (!result.success || !result.data) {
         throw new Error(result.error || 'Erro desconhecido');
       }
 
-      return result.data.alerts;
+      return { alerts: result.data.alerts, evaluated: result.evaluated, notEvaluated: result.notEvaluated };
 
     } catch (err) {
       console.error('Erro ao verificar alertas:', err);
@@ -264,10 +278,15 @@ export function useAnalyticsDashboard(
     }
   }, []);
 
+  const checkAlerts = useCallback(
+    async (thresholds: Record<string, number>) => (await checkThresholds(thresholds)).alerts,
+    [checkThresholds]
+  );
+
   /**
    * Define filtros
    */
-  const setFilters = useCallback((filters: DashboardConfig['filters']) => {
+  const setFilters = useCallback((filters: DashboardFilterValues) => {
     setCurrentFilters(filters ?? DEFAULT_FILTERS);
   }, []);
 
@@ -348,6 +367,7 @@ export function useAnalyticsDashboard(
     refreshData,
     updateConfig,
     exportData,
+    checkThresholds,
     checkAlerts,
     setFilters,
     setRefreshInterval,

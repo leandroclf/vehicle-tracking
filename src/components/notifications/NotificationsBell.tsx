@@ -31,6 +31,7 @@ const NotificationsBell: React.FC<NotificationsBellProps> = ({ className }) => {
     // Navegar para a página apropriada com base no tipo de notificação
     switch (type) {
       case 'alert':
+      case 'warning':
         router.push('/dashboard/alerts');
         break;
       case 'vehicle':
@@ -53,6 +54,8 @@ const NotificationsBell: React.FC<NotificationsBellProps> = ({ className }) => {
     switch (type) {
       case 'alert':
         return '🚨';
+      case 'warning':
+        return '⚠️';
       case 'vehicle':
         return '🚗';
       case 'geofence':

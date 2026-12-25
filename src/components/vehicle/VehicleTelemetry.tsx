@@ -15,22 +15,27 @@ export default function VehicleTelemetry({ vehicleId }: { vehicleId: number }) {
     );
   }
   
-  const batteryLevel = vehicle.battery_level ?? 0;
-  const satellites = vehicle.satellites ?? 0;
+  const { battery_level: battery, satellites } = vehicle;
+  const unknown = 'bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300';
+  const level = (value: number | undefined, good: number, fair: number) =>
+    value === undefined ? unknown
+      : value > good ? 'bg-green-100 text-green-700'
+      : value > fair ? 'bg-yellow-100 text-yellow-700'
+      : 'bg-red-100 text-red-700';
 
   // Definir ícones e cores para cada métrica
   const telemetryItems = [
     {
       title: 'Velocidade',
-      value: `${vehicle.speed ?? 0} km/h`,
+      value: vehicle.speed === undefined ? 'N/A' : `${Math.round(vehicle.speed)} km/h`,
       icon: '🏁',
       color: 'bg-blue-100 text-blue-700'
     },
     {
       title: 'Ignição',
-      value: vehicle.ignition ? 'Ligada' : 'Desligada',
+      value: vehicle.ignition === undefined ? 'N/A' : vehicle.ignition ? 'Ligada' : 'Desligada',
       icon: '🔑',
-      color: vehicle.ignition ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'
+      color: vehicle.ignition === undefined ? unknown : vehicle.ignition ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'
     },
     {
       title: 'Direção',
@@ -40,31 +45,27 @@ export default function VehicleTelemetry({ vehicleId }: { vehicleId: number }) {
     },
     {
       title: 'Bateria',
-      value: `${batteryLevel}%`,
+      value: battery === undefined ? 'N/A' : `${Math.round(battery)}%`,
       icon: '🔋',
-      color: batteryLevel > 70 ? 'bg-green-100 text-green-700' : 
-             batteryLevel > 30 ? 'bg-yellow-100 text-yellow-700' : 
-             'bg-red-100 text-red-700'
+      color: level(battery, 70, 30)
     },
     {
       title: 'Satélites GPS',
-      value: `${satellites}`,
+      value: satellites === undefined ? 'N/A' : String(satellites),
       icon: '📡',
-      color: satellites > 6 ? 'bg-green-100 text-green-700' : 
-             satellites > 3 ? 'bg-yellow-100 text-yellow-700' : 
-             'bg-red-100 text-red-700'
+      color: level(satellites, 6, 3)
     },
     {
       title: 'Última Atualização',
-      value: vehicle.last_update ?? 'N/A',
+      value: vehicle.last_update ? new Date(vehicle.last_update).toLocaleString('pt-BR') : 'N/A',
       icon: '🕒',
-      color: 'bg-gray-100 text-gray-700'
+      color: 'bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300'
     },
     {
       title: 'Status',
-      value: vehicle.is_moving ? 'Em movimento' : 'Parado',
+      value: vehicle.is_moving === undefined ? 'N/A' : vehicle.is_moving ? 'Em movimento' : 'Parado',
       icon: '📊',
-      color: vehicle.is_moving ? 'bg-blue-100 text-blue-700' : 'bg-gray-100 text-gray-700'
+      color: vehicle.is_moving ? 'bg-blue-100 text-blue-700' : 'bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300'
     },
     {
       title: 'Coordenadas',
@@ -77,8 +78,8 @@ export default function VehicleTelemetry({ vehicleId }: { vehicleId: number }) {
   ];
 
   return (
-    <div className="bg-white rounded-lg shadow-md p-4">
-      <h2 className="text-lg font-semibold text-gray-800 mb-3">Telemetria em Tempo Real</h2>
+    <div className="bg-white dark:bg-gray-800 rounded-lg shadow-md p-4">
+      <h2 className="text-lg font-semibold text-gray-800 dark:text-gray-100 mb-3">Telemetria em Tempo Real</h2>
       
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         {telemetryItems.map((item, index) => (
@@ -94,8 +95,8 @@ export default function VehicleTelemetry({ vehicleId }: { vehicleId: number }) {
         ))}
       </div>
       
-      <div className="mt-4 text-xs text-gray-500 text-center">
-        <p>Os dados são atualizados automaticamente a cada 10 segundos.</p>
+      <div className="mt-4 text-xs text-gray-500 dark:text-gray-400 text-center">
+        <p>Os dados mudam assim que o rastreador transmite.</p>
       </div>
     </div>
   );

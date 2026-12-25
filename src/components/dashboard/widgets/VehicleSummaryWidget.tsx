@@ -62,7 +62,7 @@ export default function VehicleSummaryWidget() {
       onRefresh={handleRefresh}
       refreshInterval={30000} // Atualiza a cada 30 segundos
     >
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 gap-4">
         <div className="bg-blue-50 dark:bg-blue-900/20 p-4 rounded-lg">
           <div className="text-blue-600 dark:text-blue-400 text-sm font-medium">Total</div>
           <div className="text-2xl font-bold mt-1 text-gray-900 dark:text-white">{stats.total}</div>

@@ -3,19 +3,27 @@ import { verifyAuth } from '@/lib/auth-middleware';
 import { db } from '@/lib/database';
 import { reports } from '@/lib/schema';
 import { z } from 'zod';
-import {
-  generateReportContent,
-  getOwnedVehicles,
-} from '@/lib/reports/report-service';
+import { periodEnd } from '@/lib/date-range';
+import { generateReportContent, getOwnedVehicles, listCustomRecords, MAX_CUSTOM_ROWS } from '@/lib/reports/report-service';
+import { CUSTOM_FIELD_IDS, FILTER_FIELD_IDS, FILTERABLE, isTextFilter, Operator, OPERATORS } from '@/lib/reports/report-types';
+
+const filterSchema = z.object({
+  field: z.enum(FILTER_FIELD_IDS),
+  operator: z.enum(Object.keys(OPERATORS) as [Operator, ...Operator[]]),
+  value: z.union([z.string().min(1), z.number().finite()]),
+}).refine(
+  ({ field, operator, value }) => FILTERABLE[field].includes(operator) && typeof value === (isTextFilter(field) ? 'string' : 'number'),
+  { message: 'Operador ou valor incompatível com o campo' }
+);
 
 const customReportSchema = z.object({
   title: z.string().min(1),
   vehicleIds: z.array(z.coerce.number().int().positive()).min(1),
-  startDate: z.string().min(1),
-  endDate: z.string().min(1),
-  format: z.string().optional().default('pdf'),
-  customFields: z.array(z.string()).optional().default([]),
-  customFilters: z.record(z.unknown()).optional().default({}),
+  startDate: z.coerce.date(),
+  endDate: periodEnd,
+  format: z.enum(['pdf', 'excel', 'csv']).default('pdf'),
+  customFields: z.array(z.enum(CUSTOM_FIELD_IDS)).min(1),
+  customFilters: z.array(filterSchema).max(20).default([]),
   reportType: z.literal('custom').optional().default('custom'),
 });
 
@@ -44,9 +52,7 @@ export async function POST(request: NextRequest) {
     }
 
     const { title, vehicleIds, startDate, endDate, format, customFields, customFilters } = parsed.data;
-    const start = new Date(startDate);
-    const end = new Date(endDate);
-    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || start > end) {
+    if (startDate > endDate) {
       return NextResponse.json({ error: 'Período inválido' }, { status: 400 });
     }
 
@@ -58,7 +64,11 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const content = await generateReportContent(owned, start, end);
+    const records = await listCustomRecords(owned.map((vehicle) => vehicle.id), startDate, endDate, customFilters);
+    if (!records) {
+      return NextResponse.json({ error: `O relatório tem mais de ${MAX_CUSTOM_ROWS} registros. Reduza o período ou use filtros.` }, { status: 413 });
+    }
+    const content = { ...(await generateReportContent(owned, startDate, endDate)), records };
 
     const [row] = await db
       .insert(reports)
@@ -67,8 +77,8 @@ export async function POST(request: NextRequest) {
         title,
         type: 'custom',
         params: {
-          start_date: start.toISOString(),
-          end_date: end.toISOString(),
+          start_date: startDate.toISOString(),
+          end_date: endDate.toISOString(),
           vehicle_ids: owned.map(v => String(v.id)),
           format,
           custom_fields: customFields,

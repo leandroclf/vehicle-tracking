@@ -6,21 +6,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAuth } from '@/lib/auth/auth-middleware';
 import { analyticsService } from '@/lib/analytics/analytics-service';
+import { analyticsFiltersSchema, ignoredFilters, toScope } from '@/lib/analytics/analytics-filters';
 import { z } from 'zod';
 
 // Schema para exportação
 const exportSchema = z.object({
   type: z.enum(['analytics', 'raw_data', 'report']),
   format: z.enum(['csv', 'excel', 'json']),
-  filters: z.object({
-    dateRange: z.object({
-      start: z.string().optional(),
-      end: z.string().optional()
-    }).optional(),
-    vehicleIds: z.array(z.string()).optional(),
-    driverIds: z.array(z.string()).optional(),
-    regions: z.array(z.string()).optional()
-  }).optional(),
+  filters: analyticsFiltersSchema.default({}),
   includeCharts: z.boolean().optional()
 });
 
@@ -50,7 +43,8 @@ export async function POST(request: NextRequest) {
     const result = await analyticsService.exportData(
       user.id,
       exportRequest.type,
-      exportRequest.format
+      exportRequest.format,
+      toScope(exportRequest.filters)
     );
 
     if (!result.success || !result.data) {
@@ -62,7 +56,8 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      data: result.data
+      data: result.data,
+      ignoredFilters: ignoredFilters(exportRequest.filters)
     });
 
   } catch (error) {

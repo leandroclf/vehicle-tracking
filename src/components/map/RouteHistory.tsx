@@ -1,4 +1,3 @@
-/* eslint-disable react-hooks/rules-of-hooks */
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { Polyline, Marker, InfoWindow, Circle } from '@react-google-maps/api';
 
@@ -10,7 +9,7 @@ export interface RoutePoint {
   speed: number;
   heading: number;
   timestamp: string;
-  ignition: boolean;
+  ignition?: boolean;
   event?: string;
 }
 
@@ -213,11 +212,6 @@ const RouteHistory: React.FC<RouteHistoryProps> = ({
     return color;
   };
 
-  // Se não houver pontos, não renderizar nada
-  if (sortedRoutePoints.length === 0) {
-    return null;
-  }
-  
   // Seleção dinâmica de pontos intermediários com base no tamanho da rota
   const getVisibleIntermediatePoints = () => {
     if (!showMarkers || simplifiedRoutePoints.length <= 2) return [];
@@ -371,6 +365,8 @@ const RouteHistory: React.FC<RouteHistoryProps> = ({
     return null;
   }, [sortedRoutePoints, currentReplayIndex]);
   
+  if (sortedRoutePoints.length === 0) return null;
+
   return (
     <>
       {/* Linha da rota */}
@@ -513,7 +509,7 @@ const RouteHistory: React.FC<RouteHistoryProps> = ({
               <strong>Velocidade:</strong> {selectedPoint.speed} km/h
             </p>
             <p className="text-sm text-gray-600 dark:text-gray-300 mb-1">
-              <strong>Ignição:</strong> {selectedPoint.ignition ? 'Ligada' : 'Desligada'}
+              <strong>Ignição:</strong> {selectedPoint.ignition === undefined ? 'Não informada' : selectedPoint.ignition ? 'Ligada' : 'Desligada'}
             </p>
             <p className="text-sm text-gray-600 dark:text-gray-300">
               <strong>Coordenadas:</strong> {selectedPoint.lat.toFixed(6)}, {selectedPoint.lng.toFixed(6)}
