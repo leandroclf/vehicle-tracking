@@ -212,7 +212,7 @@ export default function MapPage() {
           {/* Floating button for map customization */}
           <div className="absolute top-4 right-4 flex flex-col gap-2">
             <button 
-              className="bg-white p-3 rounded-full shadow-md hover:bg-gray-100 transition-colors"
+              className="bg-white dark:bg-gray-800 p-3 rounded-full shadow-md hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
               onClick={toggleShowMapCustomization}
               title="Customização do mapa"
             >
@@ -484,7 +484,7 @@ export default function MapPage() {
             <div className="bg-white dark:bg-gray-800 p-4 rounded-lg shadow">
               <h3 className="font-medium mb-3 text-gray-800 dark:text-gray-100">Atualizações</h3>
               <p className="text-sm text-gray-600 dark:text-gray-300 mb-3">
-                O mapa é atualizado automaticamente a cada 10 segundos para mostrar a posição mais recente dos veículos.
+                O mapa mostra a última posição transmitida por cada veículo e muda assim que chega uma nova.
               </p>
               <button
                 className="px-4 py-2 bg-blue-600 text-white rounded-md text-sm"

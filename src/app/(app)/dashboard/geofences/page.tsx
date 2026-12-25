@@ -162,7 +162,7 @@ export default function GeofencesPage() {
                     {error}
                   </div>
                 ) : filteredGeofences.length === 0 ? (
-                  <div className="text-center my-8 text-gray-500">
+                  <div className="text-center my-8 text-gray-500 dark:text-gray-400">
                     Nenhuma geocerca encontrada. Crie uma nova para começar.
                   </div>
                 ) : (
@@ -170,7 +170,7 @@ export default function GeofencesPage() {
                     {filteredGeofences.map((geofence) => (
                       <Card key={geofence.id} className="p-0">
                         <div 
-                          className="bg-gray-100 h-36 rounded-t-lg flex items-center justify-center cursor-pointer"
+                          className="bg-gray-100 dark:bg-gray-700 h-36 rounded-t-lg flex items-center justify-center cursor-pointer"
                           onClick={() => handleGeofenceSelect(geofence.id)}
                           style={{
                             backgroundColor: geofence.fillColor,
@@ -181,7 +181,7 @@ export default function GeofencesPage() {
                         </div>
                         <div className="p-4">
                           <h3 className="text-lg font-semibold">{geofence.name}</h3>
-                          <p className="text-sm text-gray-600 mt-1">{geofence.description || 'Sem descrição'}</p>
+                          <p className="text-sm text-gray-600 dark:text-gray-300 mt-1">{geofence.description || 'Sem descrição'}</p>
                           <div className="flex justify-between items-center mt-4">
                             <Badge variant="info">
                               {geofence.type === 'circle' ? 'Círculo' : 'Polígono'}
@@ -268,7 +268,7 @@ export default function GeofencesPage() {
                           placeholder="Descrição (opcional)"
                         />
                       </div>
-                      <p className="text-sm text-gray-500">
+                      <p className="text-sm text-gray-500 dark:text-gray-400">
                         {selectedGeofenceId
                           ? 'Edite a forma da geocerca no mapa abaixo.'
                           : 'Use as ferramentas de desenho no mapa para criar a geocerca.'}
@@ -277,7 +277,7 @@ export default function GeofencesPage() {
                   </div>
                 )}
                 
-                <div className="h-[calc(100vh-400px)] min-h-[400px] bg-gray-100 rounded-lg overflow-hidden">
+                <div className="h-[calc(100vh-400px)] min-h-[400px] bg-gray-100 dark:bg-gray-700 rounded-lg overflow-hidden">
                   <GoogleMapsComponent
                     mapType="roadmap"
                     showTraffic={false}

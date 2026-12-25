@@ -23,7 +23,7 @@ export default function AlertsWidget() {
       case 'info':
         return <Info className="w-5 h-5 text-blue-500" />;
       default:
-        return <Info className="w-5 h-5 text-gray-500" />;
+        return <Info className="w-5 h-5 text-gray-500 dark:text-gray-400" />;
     }
   };
   
