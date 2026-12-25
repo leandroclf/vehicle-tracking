@@ -17,12 +17,12 @@ export interface VehicleCreateData {
     licensePlate: string;
     type?: VehicleType;
     model?: string;
-    year?: number | string;
+    /** null apaga o ano */
+    year?: number | null;
     color?: string;
     /** null desvincula o rastreador */
     deviceId?: string | null;
     status?: 'active' | 'inactive' | 'maintenance';
-    vin?: string;
 }
 
 export type VehicleUpdateData = Partial<VehicleCreateData>;
@@ -186,7 +186,7 @@ export class VehiclesService {
                 plate: data.licensePlate,
                 type: data.type,
                 model: data.model,
-                year: data.year ? String(data.year) : undefined,
+                year: data.year == null ? data.year : String(data.year),
                 color: data.color,
                 deviceImei: data.deviceId,
                 status: data.status,

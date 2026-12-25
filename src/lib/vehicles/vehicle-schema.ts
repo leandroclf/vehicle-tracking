@@ -29,12 +29,11 @@ export const vehicleSchema = z.object({
   licensePlate: z.string().min(3, 'Placa deve ter pelo menos 3 caracteres'),
   type: z.enum(VEHICLE_TYPES).default('car'),
   model: z.string().optional(),
-  year: z.number().int().positive().optional(),
+  year: z.number().int().positive().nullable().optional(),
   // null desvincula; vazio não pode ir ao banco porque a coluna é única
   deviceId: imeiField.transform((imei) => imei || null).optional(),
   status: z.enum(['active', 'inactive', 'maintenance']).default('active'),
   color: z.string().optional(),
-  vin: z.string().optional(),
 });
 
 /** Formulário de cadastro e edição. */
@@ -65,5 +64,5 @@ export type VehicleFormData = z.infer<typeof vehicleFormSchema>;
 
 /** Converte o formulário no corpo aceito por /api/vehicles. */
 export function toVehiclePayload({ plate, year, ...data }: VehicleFormData) {
-  return { ...data, licensePlate: plate, year: year ? parseInt(year, 10) || undefined : undefined };
+  return { ...data, licensePlate: plate, year: year ? parseInt(year, 10) : null };
 }

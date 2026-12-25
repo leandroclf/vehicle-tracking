@@ -5,7 +5,7 @@ import { reports } from '@/lib/schema';
 import { count, desc, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { periodEnd } from '@/lib/date-range';
-import { CustomFilter, REPORT_TYPE_IDS } from '@/lib/reports/report-types';
+import { CustomFilter, REPORT_TYPE_IDS, ReportFormat } from '@/lib/reports/report-types';
 import {
   generateReportContent,
   getAllUserVehicles,
@@ -31,8 +31,15 @@ const createReportSchema = z.object({
   format: z.enum(['pdf', 'excel', 'csv']).default('pdf'),
 });
 
+/** Relatórios antigos guardaram o formato como texto livre. */
+function normalizeFormat(format?: string): ReportFormat {
+  const name = format?.toLowerCase();
+  if (name === 'xlsx' || name === 'excel') return 'excel';
+  return name === 'csv' ? 'csv' : 'pdf';
+}
+
 // Mapeia uma linha da tabela para o shape consumido pela tela de relatórios
-function toApiShape(row: typeof reports.$inferSelect) {
+function toApiShape(row: Pick<typeof reports.$inferSelect, 'id' | 'type' | 'params' | 'status' | 'createdAt'>) {
   const params = (row.params ?? {}) as Partial<ReportParams>;
   return {
     id: String(row.id),
@@ -42,7 +49,7 @@ function toApiShape(row: typeof reports.$inferSelect) {
     status: (row.status ?? 'completed') as 'processing' | 'completed' | 'error',
     created_at: row.createdAt,
     vehicle_ids: params.vehicle_ids ?? [],
-    format: params.format ?? 'pdf',
+    format: normalizeFormat(params.format),
     custom_fields: params.custom_fields,
     // Relatórios antigos guardaram um objeto vazio
     custom_filters: Array.isArray(params.custom_filters) ? params.custom_filters : undefined,
@@ -135,7 +142,8 @@ export async function GET(request: NextRequest) {
 
     const [rows, [totalRow]] = await Promise.all([
       db
-        .select()
+        // sem content, que pode ter milhares de linhas
+        .select({ id: reports.id, type: reports.type, params: reports.params, status: reports.status, createdAt: reports.createdAt })
         .from(reports)
         .where(eq(reports.userId, userId))
         .orderBy(desc(reports.createdAt))

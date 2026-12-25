@@ -442,6 +442,7 @@ export class OfflineSyncManager {
       stores.forEach((store) => transaction.objectStore(store).clear());
       transaction.oncomplete = () => resolve();
       transaction.onerror = () => reject(transaction.error);
+      transaction.onabort = () => reject(transaction.error);
     });
     this.syncQueue = []; // a carga inicial da fila pode ter terminado durante a limpeza
   }

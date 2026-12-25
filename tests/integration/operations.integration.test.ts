@@ -14,7 +14,8 @@ import { GET as geofenceCheck } from '@/app/api/geofences/check/route';
 import { POST as exportPost } from '@/app/api/monitoring/export/route';
 import { GET as reportDownload } from '@/app/api/reports/[id]/download/route';
 import { POST as customReportPost } from '@/app/api/reports/custom/route';
-import { POST as reportPost } from '@/app/api/reports/route';
+import { GET as reportsGet, POST as reportPost } from '@/app/api/reports/route';
+import { GET as notificationsGet, PUT as notificationsPut } from '@/app/api/settings/notifications/route';
 import { GET as preferencesGet, PUT as preferencesPut } from '@/app/api/settings/preferences/route';
 import { POST as resetLinkPost } from '@/app/api/users/[id]/reset-link/route';
 import { GET as eventsGet } from '@/app/api/vehicles/[id]/events/route';
@@ -182,6 +183,29 @@ it('guarda idioma e unidade junto das preferências', async () => {
   expect(data.preferences).toMatchObject({ theme: 'dark', language: 'es', distance_unit: 'mi' });
 });
 
+it('completa preferências parciais e aceita primeiras gravações simultâneas', async () => {
+  const put = (handler: (request: NextRequest) => Promise<Response>, body: unknown) => handler(request('/x', { method: 'PUT', token: other.token, body }));
+  await getDbPool().query('DELETE FROM user_settings WHERE user_id = $1', [other.id]);
+  expect((await put(notificationsPut, { notification_types: ['bateria'] })).status).toBe(200);
+  const { data } = (await (await preferencesGet(request('/x', { token: other.token }))).json()) as { data: { preferences: unknown } };
+  expect(data.preferences).toMatchObject({ theme: 'system', map_settings: { default_zoom: 13, style: 'standard' } });
+
+  await getDbPool().query('DELETE FROM user_settings WHERE user_id = $1', [other.id]);
+  const saved = await Promise.all([put(preferencesPut, { theme: 'dark' }), put(notificationsPut, { notification_types: ['bateria'] }), put(preferencesPut, { theme: 'dark' })]);
+  expect(saved.map(({ status }) => status)).toEqual([200, 200, 200]);
+  const { settings } = (await (await notificationsGet(request('/x', { token: other.token }))).json()) as { settings: { notifications: unknown } };
+  expect(settings.notifications).toMatchObject({ notification_types: ['bateria'], time_threshold: 15 });
+});
+
+it('lista relatório antigo com formato que o download aceita', async () => {
+  await getDbPool().query("INSERT INTO reports (user_id, title, type, status, params, content) VALUES ($1, 'Antigo', 'mileage', 'completed', $2, $3)", [
+    owner.id, { start_date: '2026-01-01', end_date: '2026-01-02', vehicle_ids: [], format: 'XLSX', custom_filters: {} }, { vehicles: [], totals: {} },
+  ]);
+  const { reports } = (await (await reportsGet(request('/api/reports?limit=1', { token: owner.token }))).json()) as { reports: Array<{ id: string; format: string }> };
+  expect(reports[0].format).toBe('excel');
+  expect((await reportDownload(request('/x?format=excel', { token: owner.token }), params(reports[0].id))).status).toBe(200);
+});
+
 describe('comando pela rota de veículos', () => {
   const send = () => vehicleCommandPost(request('/api/vehicles/commands', { method: 'POST', token: owner.token, body: { vehicleId: owner.vehicleId, type: 'siren' } }));
 
@@ -225,7 +249,12 @@ describe('cadastro de veículo', () => {
     expect((await save('POST', { name: 'Sem rastreador', licensePlate: `U${RUN}`, deviceId: '' })).status).toBe(201);
   });
 
-  it.each([{ type: 'nave' }, { deviceId: '123' }, { status: 'x' }])('recusa %j', async (invalid) => {
+  it('limpa o ano', async () => {
+    expect(await (await save('PUT', { id: String(id), year: 2024 })).json()).toMatchObject({ year: '2024' });
+    expect(await (await save('PUT', { id: String(id), year: null })).json()).toMatchObject({ year: null });
+  });
+
+  it.each([{ type: 'nave' }, { deviceId: '123' }, { status: 'x' }, { vin: 'sem coluna' }])('recusa %j', async (invalid) => {
     expect((await save('PUT', { id: String(id), ...invalid })).status).toBe(400);
   });
 
@@ -236,10 +265,12 @@ describe('cadastro de veículo', () => {
   });
 });
 
-/** Mesmo token, com emissão no segundo exato da última troca de senha. */
-async function reissuedAtChange(token: string, userId: string): Promise<string> {
+/** Mesmo token, com emissão a `offset` segundos da última troca de senha; legacy omite a versão da senha. */
+async function reissuedAtChange(token: string, userId: string, offset = 0, legacy = false): Promise<string> {
   const { rows } = await getDbPool().query('SELECT floor(extract(epoch FROM password_changed_at))::int AS at FROM users WHERE id = $1', [userId]);
-  return jwt.sign({ ...(jwt.decode(token) as jwt.JwtPayload), iat: rows[0].at }, process.env.JWT_SECRET!);
+  const payload: jwt.JwtPayload = { ...(jwt.decode(token) as jwt.JwtPayload), iat: rows[0].at + offset };
+  if (legacy) delete payload.pwd;
+  return jwt.sign(payload, process.env.JWT_SECRET!);
 }
 
 const realtimeSession = createSessionVerifier({
@@ -261,6 +292,8 @@ describe('senha', () => {
     const { token } = (await response.json()) as { token: string };
     expect(await accepted(await reissuedAtChange(other.token, other.id))).toEqual([false, false]);
     expect(await accepted(token)).toEqual([true, true]);
+    expect(await accepted(await reissuedAtChange(token, other.id, -5, true))).toEqual([false, false]);
+    expect(await accepted(await reissuedAtChange(token, other.id, 5, true))).toEqual([true, true]);
     other.token = token;
   });
 

@@ -9,6 +9,10 @@ describe('cadastro de veículo', () => {
     expect(vehicleSchema.parse(payload).deviceId).toBeNull();
   });
 
+  it('envia o ano vazio como null, para apagar o valor gravado', () => {
+    expect(toVehiclePayload(vehicleFormSchema.parse({ ...form, year: '' })).year).toBeNull();
+  });
+
   it.each(['123', '35000000000000a', '1234567890123456'])('recusa o IMEI %s', (deviceId) => {
     expect(vehicleFormSchema.safeParse({ ...form, deviceId }).success).toBe(false);
   });
