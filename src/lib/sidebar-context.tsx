@@ -1,12 +1,14 @@
 'use client';
 
-import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef, ReactNode } from 'react';
+import { applyCollapsedPreference } from './sidebar-preference';
 import { getFromStorage, saveToStorage } from './utils';
 
 // Definição da interface do contexto
 interface SidebarContextType {
   isSidebarCollapsed: boolean;
   toggleSidebar: () => void;
+  /** Aplica a opção de Configurações; em telas pequenas, só a guarda para a tela larga */
   setSidebarCollapsed: (collapsed: boolean) => void;
   sidebarLayout: number[];
   updateSidebarLayout: (sizes: number[]) => void;
@@ -39,11 +41,14 @@ export function SidebarProvider({ children, initialMobile = false }: SidebarProv
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [sidebarLayout, setSidebarLayout] = useState<number[]>([15, 85]);
   const [isMobile, setIsMobile] = useState(initialMobile);
+  // Largura atual para quem termina depois de uma espera, sem depender do valor do clique
+  const isMobileRef = useRef(initialMobile);
 
   // Verificar o tamanho da tela
   useEffect(() => {
     const checkIfMobile = () => {
       const isMobileView = window.innerWidth < 768;
+      isMobileRef.current = isMobileView;
       setIsMobile(isMobileView);
       
       // Em dispositivos móveis, o sidebar começa colapsado
@@ -104,10 +109,11 @@ export function SidebarProvider({ children, initialMobile = false }: SidebarProv
     <SidebarContext.Provider value={{
       isSidebarCollapsed,
       toggleSidebar,
-      setSidebarCollapsed: (collapsed) => {
-        setIsSidebarCollapsed(collapsed);
-        saveToStorage(SIDEBAR_COLLAPSED_KEY, collapsed);
-      },
+      setSidebarCollapsed: (collapsed) => applyCollapsedPreference(collapsed, {
+        isMobile: isMobileRef,
+        show: setIsSidebarCollapsed,
+        store: (value) => saveToStorage(SIDEBAR_COLLAPSED_KEY, value),
+      }),
       sidebarLayout,
       updateSidebarLayout,
       isMobile
