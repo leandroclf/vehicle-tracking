@@ -8,8 +8,8 @@ import { getFromStorage, saveToStorage } from './utils';
 interface SidebarContextType {
   isSidebarCollapsed: boolean;
   toggleSidebar: () => void;
-  /** Aplica a opção de Configurações; em telas pequenas, só a guarda para a tela larga */
-  setSidebarCollapsed: (collapsed: boolean) => void;
+  /** Aplica a opção de Configurações já gravada, conforme a largura atual da tela */
+  setSidebarCollapsed: (collapsed: boolean, chosenOnMobile: boolean) => void;
   sidebarLayout: number[];
   updateSidebarLayout: (sizes: number[]) => void;
   isMobile: boolean;
@@ -109,7 +109,8 @@ export function SidebarProvider({ children, initialMobile = false }: SidebarProv
     <SidebarContext.Provider value={{
       isSidebarCollapsed,
       toggleSidebar,
-      setSidebarCollapsed: (collapsed) => applyCollapsedPreference(collapsed, {
+      setSidebarCollapsed: (collapsed, chosenOnMobile) => applyCollapsedPreference(collapsed, {
+        chosenOnMobile,
         isMobile: isMobileRef,
         show: setIsSidebarCollapsed,
         store: (value) => saveToStorage(SIDEBAR_COLLAPSED_KEY, value),

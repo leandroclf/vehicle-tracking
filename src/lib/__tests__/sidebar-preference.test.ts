@@ -8,7 +8,7 @@ describe('applyCollapsedPreference', () => {
     const store = jest.fn();
     let finishSave: () => void = () => undefined;
     const saved = new Promise<void>((resolve) => { finishSave = resolve; })
-      .then(() => applyCollapsedPreference(collapsed, { isMobile, show, store }));
+      .then(() => applyCollapsedPreference(collapsed, { chosenOnMobile: before.mobile, isMobile, show, store }));
 
     isMobile.current = after.mobile;
     finishSave();
@@ -26,6 +26,12 @@ describe('applyCollapsedPreference', () => {
     const { show, store } = await applyAfterSave(false, { mobile: false }, { mobile: true });
     expect(show).not.toHaveBeenCalled();
     expect(store).toHaveBeenCalledWith(false);
+  });
+
+  it('sem troca de largura no celular, não altera o menu do navegador', async () => {
+    const { show, store } = await applyAfterSave(true, { mobile: true }, { mobile: true });
+    expect(show).not.toHaveBeenCalled();
+    expect(store).not.toHaveBeenCalled();
   });
 
   it('sem troca de largura no desktop, aplica e guarda', async () => {
