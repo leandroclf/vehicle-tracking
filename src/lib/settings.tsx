@@ -2,7 +2,7 @@
 
 import { createContext, useContext, useState, useEffect, useRef, ReactNode } from 'react';
 import { useAuth } from '@/lib/auth';
-import { OptimisticSection } from '@/lib/optimistic-section';
+import { OptimisticSection, SectionChange } from '@/lib/optimistic-section';
 
 // Definição do tipo de configurações
 export interface Settings {
@@ -36,8 +36,8 @@ interface SettingsContextType {
   /** Falso até as configurações gravadas chegarem; antes disso, salvar apagaria o que existe */
   isLoaded: boolean;
   error: string | null;
-  updateNotifications: (changes: Partial<Settings['notifications']>) => Promise<void>;
-  updatePreferences: (changes: Partial<Settings['preferences']>) => Promise<void>;
+  updateNotifications: (change: SectionChange<Settings['notifications']>) => Promise<void>;
+  updatePreferences: (change: SectionChange<Settings['preferences']>) => Promise<void>;
 }
 
 // Configurações padrão
@@ -142,8 +142,8 @@ export const SettingsProvider = ({ children }: { children: ReactNode }) => {
     settings,
     isLoaded,
     error,
-    updateNotifications: (changes) => sections.current?.notifications.update(changes) ?? notLoaded(),
-    updatePreferences: (changes) => sections.current?.preferences.update(changes) ?? notLoaded(),
+    updateNotifications: (change) => sections.current?.notifications.update(change) ?? notLoaded(),
+    updatePreferences: (change) => sections.current?.preferences.update(change) ?? notLoaded(),
   };
 
   return <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>;

@@ -4,6 +4,7 @@ import React, { useEffect, useState, ChangeEvent } from 'react';
 import { useTheme } from 'next-themes';
 import { toast } from 'sonner';
 import { Settings, useSettings } from '@/lib/settings';
+import type { SectionChange } from '@/lib/optimistic-section';
 import { useSidebar } from '@/lib/sidebar-context';
 
 const AUTO_SAVE = <p className="text-sm text-gray-500 dark:text-gray-400">As alterações são salvas automaticamente.</p>;
@@ -20,12 +21,22 @@ export default function SettingsPage() {
   const reportFailure = () => {
     toast.error('Não foi possível salvar a configuração. Tente novamente.');
   };
-  const savePreferences = (changes: Partial<Settings['preferences']>) =>
-    updatePreferences(changes).catch(reportFailure);
-  const saveNotifications = (changes: Partial<Settings['notifications']>) =>
-    updateNotifications(changes).catch(reportFailure);
+  const savePreferences = (change: SectionChange<Settings['preferences']>) =>
+    updatePreferences(change).catch(reportFailure);
+  const saveNotifications = (change: SectionChange<Settings['notifications']>) =>
+    updateNotifications(change).catch(reportFailure);
   const saveMap = (changes: Partial<Settings['preferences']['map_settings']>) =>
-    savePreferences({ map_settings: { ...settings.preferences.map_settings, ...changes } });
+    savePreferences((current) => ({ map_settings: { ...current.map_settings, ...changes } }));
+
+  const saveSidebar = (collapsed: boolean) => {
+    // Em telas pequenas o menu é sempre recolhido
+    const show = (next: boolean) => { if (!isMobile) setSidebarCollapsed(next); };
+    show(collapsed);
+    updatePreferences({ sidebar_collapsed: collapsed }).catch(() => {
+      show(!collapsed);
+      reportFailure();
+    });
+  };
 
   const handleInputChange = (e: ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     const { id, type } = e.target;
@@ -36,11 +47,8 @@ export default function SettingsPage() {
 
     if (category === 'notifications') void saveNotifications({ [setting]: value });
     else if (setting === 'map_settings') void saveMap({ [subSetting]: value });
-    else {
-      // Em telas pequenas o menu é sempre recolhido
-      if (setting === 'sidebar_collapsed' && !isMobile) setSidebarCollapsed(value === true);
-      void savePreferences({ [setting]: value });
-    }
+    else if (setting === 'sidebar_collapsed') saveSidebar(value === true);
+    else void savePreferences({ [setting]: value });
   };
 
   const handleMapStyleChange = (style: string) => {
@@ -210,11 +218,10 @@ export default function SettingsPage() {
                         className="h-4 w-4 text-blue-600 border-gray-300 rounded"
                         checked={settings.notifications.notification_types.includes(type)}
                         onChange={(e) => {
-                          const newTypes = e.target.checked
-                            ? [...settings.notifications.notification_types, type]
-                            : settings.notifications.notification_types.filter(t => t !== type);
-                          
-                          void saveNotifications({ notification_types: newTypes });
+                          const { checked } = e.target;
+                          void saveNotifications(({ notification_types: types }) => ({
+                            notification_types: checked ? [...types, type] : types.filter((current) => current !== type),
+                          }));
                         }}
                       />
                       <label htmlFor={`notification_type_${type}`} className="text-sm font-medium text-gray-700 dark:text-gray-300">

@@ -31,4 +31,17 @@ describe('OptimisticSection', () => {
     expect(seen.slice(1).every(({ zoom }) => zoom === 5)).toBe(true);
     expect(section.visible).toEqual({ theme: 'dark', zoom: 5 });
   });
+
+  it('falha em um campo composto não contamina a mudança seguinte do mesmo campo', async () => {
+    const saved: unknown[] = [];
+    const section = new OptimisticSection({ map: { style: 'standard', zoom: 13 } }, async (next) => {
+      if (next.map.style === 'night') throw new Error('falha');
+      saved.push(next);
+    }, () => undefined);
+    await Promise.allSettled([
+      section.update(({ map }) => ({ map: { ...map, style: 'night' } })),
+      section.update(({ map }) => ({ map: { ...map, zoom: 5 } })),
+    ]);
+    expect(saved).toEqual([{ map: { style: 'standard', zoom: 5 } }]);
+  });
 });
