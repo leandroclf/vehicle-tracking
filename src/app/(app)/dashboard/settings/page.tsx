@@ -4,6 +4,7 @@ import React, { useEffect, useState, ChangeEvent } from 'react';
 import { useTheme } from 'next-themes';
 import { toast } from 'sonner';
 import { Settings, useSettings } from '@/lib/settings';
+import { useSidebar } from '@/lib/sidebar-context';
 
 const AUTO_SAVE = <p className="text-sm text-gray-500 dark:text-gray-400">As alterações são salvas automaticamente.</p>;
 
@@ -11,6 +12,7 @@ export default function SettingsPage() {
   const [activeTab, setActiveTab] = useState('geral');
   const { settings, isLoaded, error, updatePreferences, updateNotifications } = useSettings();
   const { theme: currentTheme, setTheme } = useTheme();
+  const { isMobile, setSidebarCollapsed } = useSidebar();
   // O tema só é conhecido no navegador
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
@@ -34,7 +36,11 @@ export default function SettingsPage() {
 
     if (category === 'notifications') void saveNotifications({ [setting]: value });
     else if (setting === 'map_settings') void saveMap({ [subSetting]: value });
-    else void savePreferences({ [setting]: value });
+    else {
+      // Em telas pequenas o menu é sempre recolhido
+      if (setting === 'sidebar_collapsed' && !isMobile) setSidebarCollapsed(value === true);
+      void savePreferences({ [setting]: value });
+    }
   };
 
   const handleMapStyleChange = (style: string) => {
@@ -264,7 +270,7 @@ export default function SettingsPage() {
                         onChange={handleInputChange}
                       />
                       <span className="text-sm font-medium text-gray-700 dark:text-gray-300">
-                        Menu lateral recolhido por padrão
+                        Menu lateral recolhido
                       </span>
                     </label>
                   </div>

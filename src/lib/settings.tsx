@@ -1,7 +1,8 @@
 'use client';
 
-import { createContext, useContext, useState, useEffect, useCallback, useRef, ReactNode } from 'react';
+import { createContext, useContext, useState, useEffect, useRef, ReactNode } from 'react';
 import { useAuth } from '@/lib/auth';
+import { OptimisticSection } from '@/lib/optimistic-section';
 
 // Definição do tipo de configurações
 export interface Settings {
@@ -83,62 +84,66 @@ export const SettingsProvider = ({ children }: { children: ReactNode }) => {
   const [settings, setSettings] = useState<Settings>(defaultSettings);
   const [isLoaded, setIsLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const latest = useRef(settings);
-  const queue = useRef<Promise<void>>(Promise.resolve());
-
-  const apply = useCallback((next: Settings) => {
-    latest.current = next;
-    setSettings(next);
-  }, []);
-
-  const fetchSettings = useCallback(async () => {
-    if (!token) return;
-    setError(null);
-    try {
-      const [preferences, notifications] = await Promise.all(['preferences', 'notifications'].map(async (section) => {
-        const response = await fetch(`/api/settings/${section}`, { headers: { Authorization: `Bearer ${token}` } });
-        if (!response.ok) throw new Error('Falha ao buscar configurações');
-        return response.json();
-      })) as [{ data: { preferences: Settings['preferences'] } }, { settings: { notifications: Settings['notifications'] } }];
-      apply({ preferences: preferences.data.preferences, notifications: notifications.settings.notifications });
-      setIsLoaded(true);
-    } catch (error) {
-      console.error('Erro ao buscar configurações:', error);
-      setError('Erro ao carregar configurações');
-    }
-  }, [token, apply]);
+  const sections = useRef<{ [K in keyof Settings]: OptimisticSection<Settings[K]> } | null>(null);
 
   useEffect(() => {
+    sections.current = null;
     setIsLoaded(false);
-    if (isAuthenticated) void fetchSettings();
-  }, [isAuthenticated, fetchSettings]);
+    setError(null);
+    if (!isAuthenticated || !token) return;
+    let active = true;
 
-  /** Mostra a mudança na hora e grava em ordem, sempre com o estado mais recente. */
-  const update = <K extends keyof Settings>(section: K, changes: Partial<Settings[K]>): Promise<void> => {
-    if (!token || !isLoaded) return Promise.reject(new Error('Configurações ainda não carregadas'));
-    apply({ ...latest.current, [section]: { ...latest.current[section], ...changes } });
+    const open = <K extends keyof Settings>(section: K, saved: Settings[K]) =>
+      new OptimisticSection<Settings[K]>(
+        saved,
+        async (next) => {
+          const response = await fetch(`/api/settings/${section}`, {
+            method: 'PUT',
+            headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify(next),
+          });
+          if (!response.ok) throw new Error('Falha ao atualizar configurações');
+        },
+        (visible) => {
+          if (active) setSettings((current) => ({ ...current, [section]: visible }));
+        }
+      );
 
-    const save = queue.current.then(async () => {
-      const response = await fetch(`/api/settings/${section}`, {
-        method: 'PUT',
-        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify(latest.current[section]),
-      });
-      if (!response.ok) {
-        await fetchSettings(); // volta a mostrar o que está gravado
-        throw new Error('Falha ao atualizar configurações');
+    const load = async () => {
+      try {
+        const [preferences, notifications] = await Promise.all(['preferences', 'notifications'].map(async (section) => {
+          const response = await fetch(`/api/settings/${section}`, { headers: { Authorization: `Bearer ${token}` } });
+          if (!response.ok) throw new Error('Falha ao buscar configurações');
+          return response.json();
+        })) as [{ data: { preferences: Settings['preferences'] } }, { settings: { notifications: Settings['notifications'] } }];
+        if (!active) return;
+        const loaded: Settings = { preferences: preferences.data.preferences, notifications: notifications.settings.notifications };
+        sections.current = {
+          preferences: open('preferences', loaded.preferences),
+          notifications: open('notifications', loaded.notifications),
+        };
+        setSettings(loaded);
+        setIsLoaded(true);
+      } catch (error) {
+        if (!active) return;
+        console.error('Erro ao buscar configurações:', error);
+        setError('Erro ao carregar configurações');
       }
-    });
-    queue.current = save.catch(() => undefined);
-    return save;
-  };
+    };
+    void load();
+    return () => {
+      active = false;
+    };
+  }, [isAuthenticated, token]);
+
+  const notLoaded = () => Promise.reject(new Error('Configurações ainda não carregadas'));
 
   const value: SettingsContextType = {
     settings,
     isLoaded,
     error,
-    updateNotifications: (changes) => update('notifications', changes),
-    updatePreferences: (changes) => update('preferences', changes),
+    updateNotifications: (changes) => sections.current?.notifications.update(changes) ?? notLoaded(),
+    updatePreferences: (changes) => sections.current?.preferences.update(changes) ?? notLoaded(),
   };
 
   return <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>;
