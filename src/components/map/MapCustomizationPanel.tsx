@@ -16,6 +16,7 @@ type MapInfoDisplay =
   | 'condutor_placa_velocidade';
 
 interface MapCustomizationProps {
+  onClose?: () => void;
   onInfoDisplayChange?: (value: MapInfoDisplay) => void;
   onMapTypeChange?: (type: string) => void;
   onShowNegativeGeofences?: (show: boolean) => void;
@@ -29,6 +30,7 @@ interface MapCustomizationProps {
 }
 
 export default function MapCustomizationPanel({
+  onClose,
   onInfoDisplayChange,
   onMapTypeChange,
   onShowNegativeGeofences,
@@ -41,7 +43,7 @@ export default function MapCustomizationPanel({
   onAllowAddressSearch
 }: MapCustomizationProps) {
   const [infoDisplay, setInfoDisplay] = useState<MapInfoDisplay>('placa_velocidade');
-  const [mapType, setMapType] = useState('relevo');
+  const [mapType, setMapType] = useState('roadmap');
   const [showNegativeGeofences, setShowNegativeGeofences] = useState(false);
   const [showRiskAreas, setShowRiskAreas] = useState(false);
   const [showAnchors, setShowAnchors] = useState(false);
@@ -129,7 +131,8 @@ export default function MapCustomizationPanel({
         </div>
         <button 
           className="text-gray-500 hover:text-gray-700"
-          onClick={() => {}}
+          onClick={onClose}
+          aria-label="Fechar"
         >
           <span className="text-2xl">×</span>
         </button>
@@ -411,8 +414,8 @@ export default function MapCustomizationPanel({
           <button
             className="p-3 border rounded-md w-48 text-center"
             onClick={() => {
-              setMapType('relevo');
-              onMapTypeChange?.('relevo');
+              setMapType('terrain');
+              onMapTypeChange?.('terrain');
             }}
           >
             Relevo

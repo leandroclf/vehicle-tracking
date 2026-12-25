@@ -224,6 +224,7 @@ export default function MapPage() {
           {showMapCustomization && (
             <div className="absolute top-4 right-16 z-10">
               <MapCustomizationPanel 
+                onClose={toggleShowMapCustomization}
                 onMapTypeChange={handleMapTypeChange}
                 onInfoDisplayChange={handleInfoDisplayChange}
                 onShowVehicleIndicators={setShowVehicleIndicators}

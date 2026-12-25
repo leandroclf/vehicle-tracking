@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import { Container } from '@/components/ui/Container';
 import { Breadcrumb } from '@/components/ui/Breadcrumb';
 import { RealTimeUpdater } from '@/components/dashboard/RealTimeUpdater';
@@ -12,28 +12,6 @@ import MapPreviewWidget from '@/components/dashboard/widgets/MapPreviewWidget';
 import ActivityWidget from '@/components/dashboard/widgets/ActivityWidget';
 
 export default function DashboardPage() {
-  const [isLoading, setIsLoading] = useState(true);
-
-  useEffect(() => {
-    // Simular carregamento inicial
-    const timer = setTimeout(() => {
-      setIsLoading(false);
-    }, 1000);
-
-    return () => clearTimeout(timer);
-  }, []);
-
-  if (isLoading) {
-    return (
-      <Container className="h-full flex items-center justify-center">
-        <div className="text-center">
-          <div className="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-gray-800 dark:border-gray-200 mb-4"></div>
-          <p className="text-gray-600 dark:text-gray-400">Carregando dashboard...</p>
-        </div>
-      </Container>
-    );
-  }
-
   return (
     <Container className="h-full flex flex-col">
       <RealTimeUpdater />
