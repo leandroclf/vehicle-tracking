@@ -1,4 +1,5 @@
 /** Operações de frota contra um PostgreSQL real (openspec: fleet-operations-completeness). */
+import jwt from 'jsonwebtoken';
 import { NextRequest } from 'next/server';
 import { closePool, getDbPool } from '@/lib/database';
 import { GET as configGet, PUT as configPut } from '@/app/api/analytics/dashboard/config/route';
@@ -11,10 +12,16 @@ import { POST as assignPost } from '@/app/api/drivers/assign/route';
 import { DELETE as driversDelete, GET as driversGet, POST as driversPost, PUT as driversPut } from '@/app/api/drivers/route';
 import { GET as geofenceCheck } from '@/app/api/geofences/check/route';
 import { POST as exportPost } from '@/app/api/monitoring/export/route';
+import { GET as reportDownload } from '@/app/api/reports/[id]/download/route';
+import { POST as customReportPost } from '@/app/api/reports/custom/route';
+import { POST as reportPost } from '@/app/api/reports/route';
+import { GET as preferencesGet, PUT as preferencesPut } from '@/app/api/settings/preferences/route';
 import { POST as resetLinkPost } from '@/app/api/users/[id]/reset-link/route';
 import { GET as eventsGet } from '@/app/api/vehicles/[id]/events/route';
 import { GET as tripsGet } from '@/app/api/vehicles/[id]/trips/route';
 import { POST as vehicleCommandPost } from '@/app/api/vehicles/commands/route';
+import { GET as vehiclesGet, POST as vehiclesPost, PUT as vehiclesPut } from '@/app/api/vehicles/route';
+import { createSessionVerifier } from '../../realtime/session';
 
 const RUN = `ops${Date.now()}`;
 const PASSWORD = 'Operacoes#123';
@@ -127,6 +134,54 @@ describe('monitoramento', () => {
   });
 });
 
+describe('relatórios', () => {
+  const day = { startDate: '2026-01-01', endDate: '2026-01-01' };
+  const create = async (body: Record<string, unknown>, handler: (request: NextRequest) => Promise<Response> = reportPost) => {
+    const response = await handler(request('/api/reports', { method: 'POST', token: owner.token, body: { ...day, vehicleIds: [String(owner.vehicleId)], ...body } }));
+    return { status: response.status, id: response.status === 201 ? ((await response.json()) as { report: { id: string } }).report.id : '' };
+  };
+  const download = (id: string, format: string, token = owner.token) => reportDownload(request(`/x?format=${format}`, { token }), params(id));
+  const csv = async (id: string) => (await (await download(id, 'csv')).text()).split('\r\n');
+
+  it('inclui o último dia do período e mostra as colunas do tipo pedido', async () => {
+    const [header, row] = await csv((await create({ reportType: 'geofence' })).id);
+    expect(header).toContain('Entradas em geocerca');
+    expect(row).toMatch(/,1,0$/);
+    expect((await csv((await create({ reportType: 'mileage' })).id))[1]).toContain('5.5');
+  });
+
+  it('entrega o arquivo no formato pedido e só ao dono', async () => {
+    const { id } = await create({ reportType: 'movement' });
+    const start = async (format: string) => Buffer.from(await (await download(id, format)).arrayBuffer()).subarray(0, 4).toString('latin1');
+    expect(await start('pdf')).toBe('%PDF');
+    expect(await start('excel')).toMatch(/^PK/);
+    expect((await download(id, 'pdf', other.token)).status).toBe(404);
+    expect((await download(id, 'docx')).status).toBe(400);
+  });
+
+  it('aplica campos e filtros do relatório customizado', async () => {
+    const custom = (customFilters: unknown[]) => create({ title: 'Meu', customFields: ['timestamp', 'speed'], customFilters }, customReportPost);
+    const found = await csv((await custom([{ field: 'speed', operator: 'gt', value: 5 }])).id);
+    expect(found[0]).toMatch(/Veículo,Data\/hora \(UTC\),Velocidade \(km\/h\)$/);
+    expect(found[1]).toContain('2026-01-01T10:00:00Z,10');
+    expect((await csv((await custom([{ field: 'speed', operator: 'gt', value: 50 }])).id))[1]).toBe('');
+    expect((await custom([])).status).toBe(201);
+    expect((await custom([{ field: 'rpm', operator: 'gt', value: 1 }])).status).toBe(400);
+    expect((await custom([{ field: 'speed', operator: 'contains', value: 'x' }])).status).toBe(400);
+  });
+
+  it('recusa tipo sem dados de origem', async () => {
+    expect((await create({ reportType: 'consumption' })).status).toBe(400);
+  });
+});
+
+it('guarda idioma e unidade junto das preferências', async () => {
+  const save = await preferencesPut(request('/x', { method: 'PUT', token: owner.token, body: { theme: 'dark', language: 'es', distance_unit: 'mi' } }));
+  expect(save.status).toBe(200);
+  const { data } = (await (await preferencesGet(request('/x', { token: owner.token }))).json()) as { data: { preferences: unknown } };
+  expect(data.preferences).toMatchObject({ theme: 'dark', language: 'es', distance_unit: 'mi' });
+});
+
 describe('comando pela rota de veículos', () => {
   const send = () => vehicleCommandPost(request('/api/vehicles/commands', { method: 'POST', token: owner.token, body: { vehicleId: owner.vehicleId, type: 'siren' } }));
 
@@ -147,15 +202,65 @@ describe('comando pela rota de veículos', () => {
   });
 });
 
+describe('cadastro de veículo', () => {
+  const imei = String(Date.now()).padStart(15, '3');
+  const save = (method: 'POST' | 'PUT', body: Record<string, unknown>, token = owner.token) =>
+    (method === 'POST' ? vehiclesPost : vehiclesPut)(request('/api/vehicles', { method, token, body }));
+  let id = 0;
+
+  it('grava tipo e IMEI informados', async () => {
+    const created = await save('POST', { name: 'Caminhão', licensePlate: `T${RUN}`, type: 'truck', deviceId: imei });
+    expect(created.status).toBe(201);
+    const vehicle = (await created.json()) as { id: number; type: string; deviceImei: string };
+    id = vehicle.id;
+    expect(vehicle).toMatchObject({ type: 'truck', deviceImei: imei });
+  });
+
+  it('altera só o que foi enviado e desvincula o rastreador com IMEI vazio', async () => {
+    expect(await (await save('PUT', { id: String(id), type: 'van' })).json()).toMatchObject({ type: 'van', deviceImei: imei, name: 'Caminhão' });
+    expect(await (await save('PUT', { id: String(id), deviceId: '' })).json()).toMatchObject({ type: 'van', deviceImei: null });
+  });
+
+  it('aceita vários veículos sem rastreador', async () => {
+    expect((await save('POST', { name: 'Sem rastreador', licensePlate: `U${RUN}`, deviceId: '' })).status).toBe(201);
+  });
+
+  it.each([{ type: 'nave' }, { deviceId: '123' }, { status: 'x' }])('recusa %j', async (invalid) => {
+    expect((await save('PUT', { id: String(id), ...invalid })).status).toBe(400);
+  });
+
+  it('não altera veículo de terceiro', async () => {
+    expect((await save('PUT', { id: String(id), type: 'car' }, other.token)).status).toBe(404);
+    const { vehicles } = (await (await vehiclesGet(request('/api/vehicles', { token: owner.token }))).json()) as { vehicles: Array<{ id: number; type: string }> };
+    expect(vehicles.find((vehicle) => vehicle.id === id)?.type).toBe('van');
+  });
+});
+
+/** Mesmo token, com emissão no segundo exato da última troca de senha. */
+async function reissuedAtChange(token: string, userId: string): Promise<string> {
+  const { rows } = await getDbPool().query('SELECT floor(extract(epoch FROM password_changed_at))::int AS at FROM users WHERE id = $1', [userId]);
+  return jwt.sign({ ...(jwt.decode(token) as jwt.JwtPayload), iat: rows[0].at }, process.env.JWT_SECRET!);
+}
+
+const realtimeSession = createSessionVerifier({
+  verifyJwt: (token: string) => jwt.verify(token, process.env.JWT_SECRET!),
+  query: (text: string, values: unknown[]) => getDbPool().query(text, values),
+});
+
+/** Situação do token na API e no gateway de tempo real. */
+async function accepted(token: string): Promise<boolean[]> {
+  return [(await meHandler(request('/api/auth/me', { token }))).status === 200, (await realtimeSession(token)) !== null];
+}
+
 describe('senha', () => {
   it('troca a senha, renova o token atual e encerra o anterior', async () => {
-    await new Promise((resolve) => setTimeout(resolve, 1100)); // iat tem precisão de segundos
+    expect(await accepted(other.token)).toEqual([true, true]);
     const response = await updatePasswordHandler(request('/api/auth/update-password', {
       method: 'POST', token: other.token, body: { currentPassword: PASSWORD, newPassword: 'Trocada#123' },
     }));
     const { token } = (await response.json()) as { token: string };
-    expect((await meHandler(request('/api/auth/me', { token: other.token }))).status).toBe(401);
-    expect((await meHandler(request('/api/auth/me', { token }))).status).toBe(200);
+    expect(await accepted(await reissuedAtChange(other.token, other.id))).toEqual([false, false]);
+    expect(await accepted(token)).toEqual([true, true]);
     other.token = token;
   });
 
@@ -167,7 +272,9 @@ describe('senha', () => {
     const reset = () => resetHandler(request('/api/auth/reset-password', { method: 'PUT', body: { resetToken: path.split('token=')[1], newPassword: 'Redefinida#123' } }));
     expect((await reset()).status).toBe(200);
     expect((await reset()).status).toBe(400);
-    expect((await login(other.email, 'Redefinida#123')).status).toBe(200);
+    expect(await accepted(await reissuedAtChange(other.token, other.id))).toEqual([false, false]);
+    const { token } = (await (await login(other.email, 'Redefinida#123')).json()) as { token: string };
+    expect(await accepted(token)).toEqual([true, true]);
   });
 
   it('bloqueia a conta após 10 falhas', async () => {

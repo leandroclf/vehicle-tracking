@@ -1,7 +1,6 @@
 import React from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import * as z from 'zod';
 import { Button } from '@/components/ui/Button';
 import {
   Form,
@@ -22,32 +21,7 @@ import {
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
 import { LoadingOverlay } from '@/components/ui/loading-overlay';
 import { cn } from '@/lib/utils';
-
-// Schema de validação
-const vehicleSchema = z.object({
-  name: z.string()
-    .min(3, 'Nome deve ter pelo menos 3 caracteres'),
-  plate: z.string()
-    .min(1, 'Placa é obrigatória')
-    .regex(/^[A-Z]{3}-?[0-9]{4}$|^[A-Z]{3}[0-9][A-Z][0-9]{2}$/, 'Formato de placa inválido (AAA-0000 ou AAA0A00)'),
-  model: z.string()
-    .min(1, 'Modelo é obrigatório')
-    .min(2, 'Modelo deve ter pelo menos 2 caracteres'),
-  year: z.string()
-    .optional()
-    .refine((val) => {
-      if (!val) return true;
-      const year = parseInt(val);
-      const currentYear = new Date().getFullYear();
-      return year >= 1900 && year <= currentYear + 1;
-    }, 'Ano deve estar entre 1900 e o próximo ano'),
-  color: z.string().optional(),
-  status: z.enum(['active', 'inactive', 'maintenance'], {
-    required_error: 'Status é obrigatório'
-  })
-});
-
-type VehicleFormData = z.infer<typeof vehicleSchema>;
+import { VEHICLE_TYPE_LABELS, VEHICLE_TYPES, vehicleFormSchema, type VehicleFormData } from '@/lib/vehicles/vehicle-schema';
 
 interface VehicleFormProps {
   isEdit?: boolean;
@@ -58,6 +32,8 @@ interface VehicleFormProps {
     model?: string;
     year?: string;
     color?: string;
+    type?: string;
+    deviceId?: string;
     status?: string;
   };
   onSubmit: (data: VehicleFormData & { id?: string }) => void;
@@ -77,13 +53,15 @@ const VehicleForm: React.FC<VehicleFormProps> = ({
   "data-testid": testId
 }) => {
   const form = useForm<VehicleFormData>({
-    resolver: zodResolver(vehicleSchema),
+    resolver: zodResolver(vehicleFormSchema),
     defaultValues: {
       name: initialData.name || '',
       plate: initialData.plate || '',
       model: initialData.model || '',
       year: initialData.year || '',
       color: initialData.color || '',
+      type: VEHICLE_TYPES.find((type) => type === initialData.type) ?? (isEdit ? 'other' : 'car'),
+      deviceId: initialData.deviceId || '',
       status: (initialData.status as 'active' | 'inactive' | 'maintenance') || 'active'
     }
   });
@@ -130,7 +108,7 @@ const VehicleForm: React.FC<VehicleFormProps> = ({
                 label="Placa"
                 placeholder="ABC-1234 ou ABC1A23"
                 required
-                className="uppercase"
+                inputClassName="uppercase"
                 data-testid="vehicle-form-plate"
               />
 
@@ -158,6 +136,39 @@ const VehicleForm: React.FC<VehicleFormProps> = ({
                 label="Cor"
                 placeholder="Ex: Branco"
                 data-testid="vehicle-form-color"
+              />
+
+              <FormField
+                control={form.control}
+                name="type"
+                render={({ field }) => (
+                  <FormItem className="space-y-2">
+                    <FormLabel className="after:content-['*'] after:ml-0.5 after:text-red-500">Tipo</FormLabel>
+                    <Select onValueChange={field.onChange} value={field.value}>
+                      <FormControl>
+                        <SelectTrigger data-testid="vehicle-form-type">
+                          <SelectValue placeholder="Selecione o tipo" />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        {VEHICLE_TYPES.map((type) => (
+                          <SelectItem key={type} value={type}>{VEHICLE_TYPE_LABELS[type]}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormFieldWithValidation
+                control={form.control}
+                name="deviceId"
+                label="IMEI do rastreador"
+                placeholder="15 dígitos"
+                description="Deixe em branco se o veículo não tiver rastreador."
+                className="md:col-span-2"
+                data-testid="vehicle-form-imei"
               />
 
               <div className="md:col-span-2">

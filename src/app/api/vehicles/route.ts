@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { vehicleSchema } from '@/lib/vehicles/vehicle-schema';
 import { VehiclesService } from '@/lib/vehicles/vehicles-service';
 import { requireAuth } from '@/lib/auth/auth-middleware';
 import { z } from 'zod';
@@ -14,18 +15,6 @@ const querySchema = z.object({
   offset: z.string().optional().transform(val => val ? parseInt(val, 10) : 0),
   status: z.enum(['active', 'inactive', 'maintenance', 'all']).optional().default('all'),
   sort: z.enum(['asc', 'desc']).optional().default('asc')
-});
-
-// Esquema para validar dados de criação/atualização de veículo
-const vehicleSchema = z.object({
-  name: z.string().min(3, 'Nome deve ter pelo menos 3 caracteres'),
-  licensePlate: z.string().min(3, 'Placa deve ter pelo menos 3 caracteres'),
-  model: z.string().optional(),
-  year: z.number().int().positive().optional(),
-  deviceId: z.string().optional(),
-  status: z.enum(['active', 'inactive', 'maintenance']).default('active'),
-  color: z.string().optional(),
-  vin: z.string().optional()
 });
 
 // Handler para listar veículos (GET)
@@ -136,8 +125,12 @@ export async function PUT(request: NextRequest) {
       throw new ApiError(400, 'Dados inválidos', vehicleResult.error.format());
     }
 
+    if (Object.keys(vehicleResult.data).length === 0) {
+      throw new ApiError(400, 'Nenhum campo para atualizar');
+    }
+
     // Atualizar veículo usando o serviço real
-    const updatedVehicle = await VehiclesService.updateVehicle(user.id, id, vehicleData);
+    const updatedVehicle = await VehiclesService.updateVehicle(user.id, id, vehicleResult.data);
     return NextResponse.json(updatedVehicle);
   } catch (error) {
     return handleApiError(error);

@@ -10,6 +10,7 @@ import VehicleHistory from '@/components/vehicle/VehicleHistory';
 import VehicleCommands from '@/components/vehicle/VehicleCommands';
 import VehicleCommandHistory from '@/components/vehicle/VehicleCommandHistory';
 import { useVehicles } from '@/lib/vehicles-client';
+import { vehicleTypeLabel } from '@/lib/vehicles/vehicle-schema';
 import { ArrowLeft, MapPin, Clock, Info, Terminal, History, AlertCircle } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -52,7 +53,7 @@ export default function VehicleDetailsPage() {
               <AlertCircle size={48} className="mx-auto" />
             </div>
             <h2 className="text-xl font-semibold mb-2">Erro ao carregar dados</h2>
-            <p className="text-gray-600 mb-4">{error}</p>
+            <p className="text-gray-600 dark:text-gray-300 mb-4">{error}</p>
             <Button variant="primary" onClick={() => router.push('/dashboard/vehicles')}>
               Voltar para Lista de Veículos
             </Button>
@@ -69,7 +70,7 @@ export default function VehicleDetailsPage() {
         <Card>
           <div className="p-6 text-center">
             <h2 className="text-xl font-semibold mb-2">Veículo não encontrado</h2>
-            <p className="text-gray-600 mb-4">O veículo solicitado não existe ou você não tem permissão para acessá-lo.</p>
+            <p className="text-gray-600 dark:text-gray-300 mb-4">O veículo solicitado não existe ou você não tem permissão para acessá-lo.</p>
             <Button variant="primary" onClick={() => router.push('/dashboard/vehicles')}>
               Voltar para Lista de Veículos
             </Button>
@@ -84,7 +85,7 @@ export default function VehicleDetailsPage() {
     return `px-4 py-2 border-b-2 font-medium text-sm cursor-pointer transition-colors ${
       activeTab === tabName 
         ? 'border-blue-500 text-blue-600' 
-        : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+        : 'border-transparent text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:border-gray-300'
     }`;
   };
   
@@ -100,7 +101,7 @@ export default function VehicleDetailsPage() {
           >
             <ArrowLeft size={16} className="mr-1" /> Voltar
           </Button>
-          <h1 className="text-2xl font-bold text-gray-800">
+          <h1 className="text-2xl font-bold text-gray-800 dark:text-gray-100">
             {vehicle.name || `Veículo ${vehicle.plate}`}
           </h1>
         </div>
@@ -109,7 +110,7 @@ export default function VehicleDetailsPage() {
           <Badge variant={vehicle.connection_status === 'online' ? 'success' : 'default'}>
             {vehicle.connection_status === 'online' ? 'Online' : 'Offline'}
           </Badge>
-          <span className="text-sm text-gray-500">
+          <span className="text-sm text-gray-500 dark:text-gray-400">
             Última atualização: {vehicle.last_update
               ? new Date(vehicle.last_update).toLocaleString('pt-BR')
               : 'Sem dados'}
@@ -121,28 +122,28 @@ export default function VehicleDetailsPage() {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
         <Card>
           <div className="p-4">
-            <div className="text-sm font-medium text-gray-500 mb-1">Placa</div>
+            <div className="text-sm font-medium text-gray-500 dark:text-gray-400 mb-1">Placa</div>
             <div className="text-lg font-semibold">{vehicle.plate}</div>
           </div>
         </Card>
         
         <Card>
           <div className="p-4">
-            <div className="text-sm font-medium text-gray-500 mb-1">Modelo</div>
+            <div className="text-sm font-medium text-gray-500 dark:text-gray-400 mb-1">Modelo</div>
             <div className="text-lg font-semibold">{vehicle.model || 'N/A'}</div>
           </div>
         </Card>
         
         <Card>
           <div className="p-4">
-            <div className="text-sm font-medium text-gray-500 mb-1">Cor</div>
+            <div className="text-sm font-medium text-gray-500 dark:text-gray-400 mb-1">Cor</div>
             <div className="text-lg font-semibold">{vehicle.color || 'N/A'}</div>
           </div>
         </Card>
         
         <Card>
           <div className="p-4">
-            <div className="text-sm font-medium text-gray-500 mb-1">Ano</div>
+            <div className="text-sm font-medium text-gray-500 dark:text-gray-400 mb-1">Ano</div>
             <div className="text-lg font-semibold">{vehicle.year || 'N/A'}</div>
           </div>
         </Card>
@@ -187,7 +188,7 @@ export default function VehicleDetailsPage() {
       </div>
       
       {/* Conteúdo das abas */}
-      <div className="bg-white rounded-lg shadow">
+      <div className="bg-white dark:bg-gray-800 rounded-lg shadow">
         {/* Informações */}
         {activeTab === 'info' && (
           <div className="p-6">
@@ -199,19 +200,19 @@ export default function VehicleDetailsPage() {
                 <table className="w-full">
                   <tbody>
                     <tr className="border-b">
-                      <td className="py-2 text-sm font-medium text-gray-500">ID</td>
+                      <td className="py-2 text-sm font-medium text-gray-500 dark:text-gray-400">ID</td>
                       <td className="py-2 text-sm">{vehicle.id}</td>
                     </tr>
                     <tr className="border-b">
-                      <td className="py-2 text-sm font-medium text-gray-500">Placa</td>
+                      <td className="py-2 text-sm font-medium text-gray-500 dark:text-gray-400">Placa</td>
                       <td className="py-2 text-sm">{vehicle.plate}</td>
                     </tr>
                     <tr className="border-b">
-                      <td className="py-2 text-sm font-medium text-gray-500">Tipo</td>
-                      <td className="py-2 text-sm">{vehicle.type}</td>
+                      <td className="py-2 text-sm font-medium text-gray-500 dark:text-gray-400">Tipo</td>
+                      <td className="py-2 text-sm">{vehicleTypeLabel(vehicle.type)}</td>
                     </tr>
                     <tr className="border-b">
-                      <td className="py-2 text-sm font-medium text-gray-500">Status</td>
+                      <td className="py-2 text-sm font-medium text-gray-500 dark:text-gray-400">Status</td>
                       <td className="py-2 text-sm">
                         <Badge variant={vehicle.connection_status === 'online' ? 'success' : 'default'}>
                           {vehicle.connection_status === 'online' ? 'Online' : 'Offline'}
@@ -219,7 +220,7 @@ export default function VehicleDetailsPage() {
                       </td>
                     </tr>
                     <tr className="border-b">
-                      <td className="py-2 text-sm font-medium text-gray-500">Ignição</td>
+                      <td className="py-2 text-sm font-medium text-gray-500 dark:text-gray-400">Ignição</td>
                       <td className="py-2 text-sm">
                         <Badge variant={vehicle.ignition ? 'success' : 'default'}>
                           {vehicle.ignition ? 'Ligada' : 'Desligada'}
@@ -227,7 +228,7 @@ export default function VehicleDetailsPage() {
                       </td>
                     </tr>
                     <tr className="border-b">
-                      <td className="py-2 text-sm font-medium text-gray-500">Movimento</td>
+                      <td className="py-2 text-sm font-medium text-gray-500 dark:text-gray-400">Movimento</td>
                       <td className="py-2 text-sm">
                         <Badge variant={vehicle.is_moving ? 'success' : 'default'}>
                           {vehicle.is_moving ? 'Em movimento' : 'Parado'}
@@ -243,23 +244,23 @@ export default function VehicleDetailsPage() {
                 <table className="w-full">
                   <tbody>
                     <tr className="border-b">
-                      <td className="py-2 text-sm font-medium text-gray-500">Modelo</td>
+                      <td className="py-2 text-sm font-medium text-gray-500 dark:text-gray-400">Modelo</td>
                       <td className="py-2 text-sm">{vehicle.model || 'N/A'}</td>
                     </tr>
                     <tr className="border-b">
-                      <td className="py-2 text-sm font-medium text-gray-500">Ano</td>
+                      <td className="py-2 text-sm font-medium text-gray-500 dark:text-gray-400">Ano</td>
                       <td className="py-2 text-sm">{vehicle.year || 'N/A'}</td>
                     </tr>
                     <tr className="border-b">
-                      <td className="py-2 text-sm font-medium text-gray-500">Cor</td>
+                      <td className="py-2 text-sm font-medium text-gray-500 dark:text-gray-400">Cor</td>
                       <td className="py-2 text-sm">{vehicle.color || 'N/A'}</td>
                     </tr>
                     <tr className="border-b">
-                      <td className="py-2 text-sm font-medium text-gray-500">IMEI do dispositivo</td>
+                      <td className="py-2 text-sm font-medium text-gray-500 dark:text-gray-400">IMEI do dispositivo</td>
                       <td className="py-2 text-sm">{vehicle.device_imei || 'N/A'}</td>
                     </tr>
                     <tr className="border-b">
-                      <td className="py-2 text-sm font-medium text-gray-500">Última Manutenção</td>
+                      <td className="py-2 text-sm font-medium text-gray-500 dark:text-gray-400">Última Manutenção</td>
                       <td className="py-2 text-sm">{vehicle.device_last_maintenance
                         ? new Date(vehicle.device_last_maintenance).toLocaleDateString('pt-BR')
                         : 'N/A'}</td>
@@ -281,11 +282,7 @@ export default function VehicleDetailsPage() {
         {/* Histórico */}
         {activeTab === 'history' && (
           <div className="p-6">
-            <VehicleHistory 
-              vehicleName={vehicle.name || vehicle.plate}
-              vehicleDetails={`${vehicle.model || ''} (${vehicle.plate})`}
-              vehicleImei={vehicle.device_imei || 'N/A'}
-            />
+            <VehicleHistory vehicle={vehicle} />
           </div>
         )}
         

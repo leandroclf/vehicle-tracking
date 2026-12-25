@@ -147,7 +147,7 @@ export default function VehicleCommandHistory({
       sortable: true,
       render: (_value, command) => (
         <div className="flex items-center space-x-2">
-          <Terminal className="h-4 w-4 text-gray-500" />
+          <Terminal className="h-4 w-4 text-gray-500 dark:text-gray-400" />
           <span className="font-medium">{translateCommandType(command.type)}</span>
         </div>
       ),
@@ -166,7 +166,7 @@ export default function VehicleCommandHistory({
       title: 'Enviado em',
       sortable: true,
       render: (_value, command) => (
-        <span className="text-sm text-gray-600">
+        <span className="text-sm text-gray-600 dark:text-gray-300">
           {formatDate(command.sent_at)}
         </span>
       ),
@@ -175,7 +175,7 @@ export default function VehicleCommandHistory({
       key: 'executed_at',
       title: 'Executado em',
       render: (_value, command) => (
-        <span className="text-sm text-gray-600">
+        <span className="text-sm text-gray-600 dark:text-gray-300">
           {command.executed_at ? formatDate(command.executed_at) : '-'}
         </span>
       ),
@@ -267,7 +267,7 @@ export default function VehicleCommandHistory({
         {/* Informações de paginação customizada se necessário */}
         {pagination.total > pagination.limit && (
           <div className="flex justify-between items-center mt-4 pt-3 border-t">
-            <div className="text-sm text-gray-500">
+            <div className="text-sm text-gray-500 dark:text-gray-400">
               Exibindo {pagination.offset + 1}-{Math.min(pagination.offset + pagination.limit, pagination.total)} de {pagination.total}
             </div>
             <div className="flex space-x-2">

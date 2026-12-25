@@ -106,12 +106,12 @@ export default function VehicleCommands({ vehicleId }: { vehicleId: number }) {
 
   return (
     <motion.div 
-      className="bg-white rounded-lg shadow-md p-6 overflow-hidden"
+      className="bg-white dark:bg-gray-800 rounded-lg shadow-md p-6 overflow-hidden"
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.3 }}
     >
-      <h2 className="text-lg font-semibold text-gray-800 mb-4 flex items-center">
+      <h2 className="text-lg font-semibold text-gray-800 dark:text-gray-100 mb-4 flex items-center">
         🎮 Comandos Remotos
         <span className="ml-2 text-xs bg-blue-100 text-blue-700 px-2 py-1 rounded-full">Controle em tempo real</span>
       </h2>

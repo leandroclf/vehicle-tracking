@@ -1,6 +1,7 @@
 import { db } from '../database';
 import { ApiError } from '../api-error';
 import { vehicles, vehicleStatus } from '../schema';
+import type { VehicleType } from './vehicle-schema';
 import { eq, and, count, ilike, or, inArray, SQL } from 'drizzle-orm';
 
 export interface VehicleFilters {
@@ -14,10 +15,12 @@ export interface VehicleFilters {
 export interface VehicleCreateData {
     name: string;
     licensePlate: string;
+    type?: VehicleType;
     model?: string;
     year?: number | string;
     color?: string;
-    deviceId?: string;
+    /** null desvincula o rastreador */
+    deviceId?: string | null;
     status?: 'active' | 'inactive' | 'maintenance';
     vin?: string;
 }
@@ -147,7 +150,7 @@ export class VehiclesService {
             color: data.color,
             deviceImei: data.deviceId,
             status: data.status || 'active',
-            type: 'car', // Default type
+            type: data.type ?? 'car',
         }).returning();
 
         // Criar status inicial
@@ -181,6 +184,7 @@ export class VehiclesService {
             .set({
                 name: data.name,
                 plate: data.licensePlate,
+                type: data.type,
                 model: data.model,
                 year: data.year ? String(data.year) : undefined,
                 color: data.color,

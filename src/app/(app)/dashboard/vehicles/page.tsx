@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, ReactNode } from 'react';
+import { useState, ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { DataTable, DataTableColumn } from '@/components/ui/data-table';
 import { Input } from '@/components/ui/Input';
@@ -21,17 +21,8 @@ import VehicleStatusFilters from '@/components/ui/vehicle-status-filters';
 import { useVehicles, Vehicle } from '@/lib/vehicles-client';
 import { useAuth } from '@/lib/auth';
 import { fetchWithAuth } from '@/lib/apiClient';
-
-// Payload do VehicleForm
-interface VehicleFormData {
-  id?: string;
-  name: string;
-  plate: string;
-  model: string;
-  year?: string;
-  color?: string;
-  status: 'active' | 'inactive' | 'maintenance';
-}
+import { filterVehicles, NO_FILTERS } from '@/lib/vehicles/vehicle-filters';
+import { toVehiclePayload, vehicleTypeLabel, type VehicleFormData } from '@/lib/vehicles/vehicle-schema';
 
 // Wrapper local sobre o Modal (Radix Root) com a API declarativa da página
 function PageModal({
@@ -71,9 +62,8 @@ export default function VehiclesPage() {
   const { token } = useAuth();
   const { vehicles, isLoading, error, refreshVehicles } = useVehicles();
   const [searchQuery, setSearchQuery] = useState('');
-  const [filteredVehicles, setFilteredVehicles] = useState<Vehicle[]>([]);
-  const [activeFilters, setActiveFilters] = useState<string[]>([]);
-  const [activeTypes, setActiveTypes] = useState<string[]>([]);
+  const [filters, setFilters] = useState(NO_FILTERS);
+  const filteredVehicles = filterVehicles(vehicles, filters, searchQuery);
 
   // Estados para controle dos modais
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -84,57 +74,6 @@ export default function VehiclesPage() {
   const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
   const [selectedVehicle, setSelectedVehicle] = useState<Vehicle | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-
-  useEffect(() => {
-    // Filtrar os veículos com base nos filtros ativos
-    let filtered = [...vehicles];
-
-    if (activeFilters.length > 0) {
-      const wantsOnline = activeFilters.includes('online');
-      const wantsOffline = activeFilters.includes('offline');
-
-      filtered = filtered.filter(vehicle => {
-        // Estado de conexão (vehicle_status.status): com ambos marcados, não restringe
-        if (wantsOnline !== wantsOffline) {
-          if (wantsOnline && vehicle.connection_status !== 'online') return false;
-          if (wantsOffline && vehicle.connection_status === 'online') return false;
-        }
-
-        // Filtrar por ignição
-        if (activeFilters.includes('ignicao_ligada') && !vehicle.ignition) return false;
-
-        // Filtrar por movimento
-        if (activeFilters.includes('em_movimento') && !vehicle.is_moving) return false;
-
-        return true;
-      });
-    }
-
-    // Filtrar por tipo de veículo
-    if (activeTypes.length > 0) {
-      filtered = filtered.filter(vehicle => activeTypes.includes(vehicle.type ?? ''));
-    }
-
-    // Busca textual
-    if (searchQuery.trim()) {
-      const query = searchQuery.trim().toLowerCase();
-      filtered = filtered.filter(vehicle =>
-        vehicle.name.toLowerCase().includes(query) ||
-        vehicle.plate.toLowerCase().includes(query) ||
-        vehicle.model.toLowerCase().includes(query)
-      );
-    }
-
-    setFilteredVehicles(filtered);
-  }, [vehicles, activeFilters, activeTypes, searchQuery]);
-
-  const handleFilterChange = (filters: string[]) => {
-    setActiveFilters(filters);
-  };
-
-  const handleTypeChange = (types: string[]) => {
-    setActiveTypes(types);
-  };
 
   const handleAddVehicle = () => {
     setIsAddModalOpen(true);
@@ -155,14 +94,7 @@ export default function VehiclesPage() {
     try {
       const response = await fetchWithAuth('/api/vehicles', {
         method: 'POST',
-        body: JSON.stringify({
-          name: data.name,
-          licensePlate: data.plate,
-          model: data.model,
-          year: data.year ? parseInt(data.year, 10) || undefined : undefined,
-          color: data.color,
-          status: data.status,
-        }),
+        body: JSON.stringify(toVehiclePayload(data)),
       }, token);
 
       if (!response.ok) {
@@ -180,22 +112,14 @@ export default function VehiclesPage() {
     }
   };
 
-  const handleSubmitEdit = async (data: VehicleFormData) => {
-    if (!data.id) return;
+  const handleSubmitEdit = async ({ id, ...data }: VehicleFormData & { id?: string }) => {
+    if (!id) return;
 
     setIsSubmitting(true);
     try {
       const response = await fetchWithAuth('/api/vehicles', {
         method: 'PUT',
-        body: JSON.stringify({
-          id: data.id,
-          name: data.name,
-          licensePlate: data.plate,
-          model: data.model,
-          year: data.year ? parseInt(data.year, 10) || undefined : undefined,
-          color: data.color,
-          status: data.status,
-        }),
+        body: JSON.stringify({ id, ...toVehiclePayload(data) }),
       }, token);
 
       if (!response.ok) {
@@ -270,12 +194,12 @@ export default function VehiclesPage() {
       sortable: true,
       render: (_value, vehicle) => (
         <div className="flex items-center">
-          <div className="flex-shrink-0 h-10 w-10 bg-gray-100 rounded-full flex items-center justify-center">
-            <Car size={24} className="text-gray-500" />
+          <div className="flex-shrink-0 h-10 w-10 bg-gray-100 dark:bg-gray-700 rounded-full flex items-center justify-center">
+            <Car size={24} className="text-gray-500 dark:text-gray-400" />
           </div>
           <div className="ml-4">
-            <div className="text-sm font-medium text-gray-900">{vehicle.name}</div>
-            <div className="text-sm text-gray-500">{vehicle.type}</div>
+            <div className="text-sm font-medium text-gray-900 dark:text-gray-100">{vehicle.name}</div>
+            <div className="text-sm text-gray-500 dark:text-gray-400">{vehicleTypeLabel(vehicle.type)}</div>
           </div>
         </div>
       ),
@@ -302,7 +226,7 @@ export default function VehiclesPage() {
       title: 'Última Atualização',
       sortable: true,
       render: (_value, vehicle) => (
-        <span className="text-sm text-gray-600">
+        <span className="text-sm text-gray-600 dark:text-gray-300">
           {vehicle.last_update
             ? new Date(vehicle.last_update).toLocaleString('pt-BR')
             : 'Sem dados'}
@@ -388,7 +312,7 @@ export default function VehiclesPage() {
         pagination
         loading={isLoading}
         emptyMessage="Nenhum veículo encontrado."
-        className="bg-white shadow rounded-lg"
+        className="bg-white dark:bg-gray-800 shadow rounded-lg"
         data-testid="vehicles-table"
         onRowClick={(vehicle) => handleShowHistory(vehicle)}
       />
@@ -489,6 +413,8 @@ export default function VehiclesPage() {
               model: selectedVehicle.model,
               year: selectedVehicle.year ? String(selectedVehicle.year) : undefined,
               color: selectedVehicle.color,
+              type: selectedVehicle.type,
+              deviceId: selectedVehicle.device_imei,
               status: selectedVehicle.status,
             }}
             onSubmit={handleSubmitEdit}
@@ -521,8 +447,9 @@ export default function VehiclesPage() {
         title="Filtros"
       >
         <VehicleStatusFilters
-          onFilterChange={handleFilterChange}
-          onTypeChange={handleTypeChange}
+          vehicles={vehicles}
+          value={filters}
+          onChange={setFilters}
         />
       </PageModal>
 
@@ -534,9 +461,7 @@ export default function VehiclesPage() {
           </ModalHeader>
           {selectedVehicle && (
             <VehicleHistory
-              vehicleName={selectedVehicle.name}
-              vehicleDetails={`${selectedVehicle.model} (${selectedVehicle.plate})`}
-              vehicleImei={selectedVehicle.device_imei ?? ''}
+              vehicle={selectedVehicle}
             />
           )}
         </ModalContent>

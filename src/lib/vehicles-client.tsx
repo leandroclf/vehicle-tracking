@@ -56,6 +56,7 @@ export interface VehicleEvent {
     lng: number;
     address?: string;
   };
+  speed?: number;
   metadata?: unknown;
 }
 
@@ -64,7 +65,7 @@ export interface VehicleTrip {
   vehicle_id: number;
   start_time: string;
   end_time?: string;
-  start_location: {
+  start_location?: {
     lat: number;
     lng: number;
     address?: string;
@@ -300,7 +301,8 @@ export function VehicleProvider({ children }: { children: ReactNode }) {
     } else {
       setVehicles([]);
       setSelectedVehicle(null);
-      setLoading(false);
+      // Sem sessão ainda não há lista: abrir um veículo pela URL não pode concluir que ele não existe
+      setLoading(true);
     }
   }, [user, refreshVehicles]);
 
@@ -327,51 +329,25 @@ export function VehicleProvider({ children }: { children: ReactNode }) {
   const getVehicleEvents = useCallback(async (vehicleId: number): Promise<VehicleEvent[]> => {
     if (!user) throw new Error('Usuário não autenticado');
 
-    try {
-      const token = getAuthToken();
+    const response = await fetch(`/api/vehicles/${vehicleId}/events`, {
+      headers: { 'Authorization': `Bearer ${getAuthToken()}` },
+    });
+    if (!response.ok) throw new Error('Erro ao carregar eventos do veículo');
 
-      const response = await fetch(`/api/vehicles/${vehicleId}/events`, {
-        headers: {
-          'Authorization': `Bearer ${token}`,
-        },
-      });
-
-      if (!response.ok) {
-        throw new Error('Erro ao carregar eventos do veículo');
-      }
-
-      const data = await response.json() as { events?: VehicleEvent[] };
-      return data.events ?? [];
-    } catch (error) {
-      console.error('Erro ao carregar eventos:', error);
-      toast.error(getErrorMessage(error, 'Erro ao carregar eventos'));
-      return [];
-    }
+    const data = await response.json() as { events?: VehicleEvent[] };
+    return data.events ?? [];
   }, [user]);
 
   const getVehicleTrips = useCallback(async (vehicleId: number): Promise<VehicleTrip[]> => {
     if (!user) throw new Error('Usuário não autenticado');
 
-    try {
-      const token = getAuthToken();
+    const response = await fetch(`/api/vehicles/${vehicleId}/trips`, {
+      headers: { 'Authorization': `Bearer ${getAuthToken()}` },
+    });
+    if (!response.ok) throw new Error('Erro ao carregar viagens do veículo');
 
-      const response = await fetch(`/api/vehicles/${vehicleId}/trips`, {
-        headers: {
-          'Authorization': `Bearer ${token}`,
-        },
-      });
-
-      if (!response.ok) {
-        throw new Error('Erro ao carregar viagens do veículo');
-      }
-
-      const data = await response.json() as { trips?: VehicleTrip[] };
-      return data.trips ?? [];
-    } catch (error) {
-      console.error('Erro ao carregar viagens:', error);
-      toast.error(getErrorMessage(error, 'Erro ao carregar viagens'));
-      return [];
-    }
+    const data = await response.json() as { trips?: VehicleTrip[] };
+    return data.trips ?? [];
   }, [user]);
 
   const sendCommand = useCallback(async (
