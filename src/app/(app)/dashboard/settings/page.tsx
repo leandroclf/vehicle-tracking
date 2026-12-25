@@ -13,7 +13,7 @@ export default function SettingsPage() {
   const [activeTab, setActiveTab] = useState('geral');
   const { settings, isLoaded, error, updatePreferences, updateNotifications } = useSettings();
   const { theme: currentTheme, setTheme } = useTheme();
-  const { isMobile, setSidebarCollapsed } = useSidebar();
+  const { setSidebarCollapsed } = useSidebar();
   // O tema só é conhecido no navegador
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
@@ -29,7 +29,7 @@ export default function SettingsPage() {
     savePreferences((current) => ({ map_settings: { ...current.map_settings, ...changes } }));
 
   const saveSidebar = (collapsed: boolean) =>
-    updatePreferences({ sidebar_collapsed: collapsed }).then(() => setSidebarCollapsed(collapsed, isMobile), reportFailure);
+    updatePreferences({ sidebar_collapsed: collapsed }).then(() => setSidebarCollapsed(collapsed), reportFailure);
 
   const handleInputChange = (e: ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     const { id, type } = e.target;

@@ -13,6 +13,7 @@
 10. **Limites sob demanda.** `checkAlerts` consultava velocidade e combustível em julho de 2025. A refatoração `93fca2f` (novembro de 2025) trocou as consultas por uma lista vazia, sem decisão registrada. As duas regras voltam sobre `events` e `vehicle_status`, com o contrato de `AnalyticsAlert` mantido. Uma falha de banco agora responde 500; antes de `93fca2f` ela virava lista vazia. `evaluated` e `notEvaluated` são acréscimos, para que lista vazia não pareça verificação feita. O hook chamava `/api/analytics/alerts/check`, rota que nunca existiu, e passa a usar a rota real. No hook, `checkAlerts` conserva o retorno antigo e `checkThresholds` traz também a cobertura. Nenhuma tela chama essa verificação.
 11. **Período no analytics.** A mesma refatoração deixou de aplicar o período em utilização e segurança; ele volta a valer. Veículos, motoristas e rotas nunca foram aplicados nas consultas. A exportação continua aceitando `vehicleIds`, `driverIds` e `regions`; o primeiro passa a ter efeito e os outros dois são declarados como ignorados.
 12. **Menu recolhido e largura da tela.** Se a tela mudar de largura durante a gravação, vale a largura do fim: na tela larga o menu segue a escolha; na pequena ele não muda, e a escolha fica no navegador para a volta à tela larga.
+13. **Estados separados para o menu (provisória, 2026-12-25).** O responsável decidiu que a escolha gravada em Configurações vale quando o navegador volta à tela larga e que o menu em tela pequena é independente. Um único valor servia às duas larguras: o botão em tela pequena trocava a preferência guardada, e a carga em tela pequena podia abrir o menu expandido. Agora há dois valores e só o da tela larga é guardado. A regra do item 12 continua válida.
 
 ## Questões em aberto
 - **Tabela de origem.** A regra antiga lia `vehicle_positions`, ausente do schema atual. Foi mapeada para eventos `location_update`, pela hora de recebimento. Não há prova de que a consulta antiga tenha funcionado em execução.
@@ -20,8 +21,7 @@
 - **Combustível antigo.** A regra não exigia leitura recente, e isso foi mantido.
 - **Unidade do combustível.** O alerta exibe `fuel_level` em %, como a regra antiga. O valor vem dos campos CAN ou OBD do rastreador e a unidade não foi confirmada com um aparelho.
 - **Desempenho.** A verificação e o período filtram por `events.created_at`, sem índice próprio. Medir com volume real antes de criar um.
-- **Menu recolhido em tela pequena.** A opção marcada e gravada em tela pequena vai para o servidor, mas não chega ao menu daquele navegador. A spec não diz se deveria valer ao voltar para a tela larga; o comportamento foi mantido.
-- **Carga em tela pequena.** Pela leitura de `sidebar-context.tsx`, o segundo efeito pode trocar o recolhimento inicial pelo valor salvo. O botão do menu também grava nesse valor em tela pequena. São comportamentos anteriores a esta etapa, sem correção aqui.
+- **Botão do menu em tela larga.** Ele guarda o valor só no navegador e não altera a opção em Configurações, que mostra a escolha gravada no servidor. Os dois podem divergir, e a spec não define a sincronia.
 - **Insights.** Dependiam da função `analyze_fuel_efficiency` e da tabela `maintenance_schedules`, ausentes do schema. A API mantém o campo vazio e o declara em `unavailable`; a tela não o exibe.
 
 ## Rollback

@@ -24,3 +24,4 @@
 - [ ] 4.22 Fechar e tipo de mapa no painel de customização; painel inicial sem espera artificial (escrito, sem verificação)
 - [ ] 4.23 Integração com PostgreSQL, tipos, lint, build e navegador para 4.18 a 4.22
 - [ ] 4.24 Definir o efeito dos demais controles da customização do mapa, hoje sem ação
+- [ ] 4.25 Preferência do menu em tela larga separada do menu em tela pequena (decisão provisória; código e testes escritos, nada executado)
