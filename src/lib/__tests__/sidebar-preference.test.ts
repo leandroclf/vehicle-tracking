@@ -15,7 +15,12 @@ function browser(options: { mobile: boolean; stored?: boolean }) {
   return {
     get collapsed() { return isCollapsed(state); },
     get stored() { return stored; },
-    resize(mobile: boolean) { send({ type: 'resize', isMobile: mobile }); load(); },
+    resize(mobile: boolean) {
+      const changed = state.isMobile !== mobile;
+      send({ type: 'resize', isMobile: mobile });
+      // O provider só relê o valor guardado quando a largura muda de faixa
+      if (changed) load();
+    },
     toggle() { storeToggle(state, store); send({ type: 'toggle' }); },
     /** Escolha em Configurações, depois de gravada no servidor */
     choose(collapsed: boolean) { store(collapsed); send({ type: 'setWide', collapsed }); },

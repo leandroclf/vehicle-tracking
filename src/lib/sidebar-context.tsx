@@ -76,7 +76,7 @@ export function SidebarProvider({ children, initialMobile = false }: SidebarProv
     dispatch({ type: 'toggle' });
   };
 
-  // Atualizar layout do sidebar; os painéis só existem em tela larga
+  // Atualizar layout do sidebar; em tela pequena, não altera a preferência guardada
   const updateSidebarLayout = (sizes: number[]) => {
     if (isMobile) return;
     const collapsed = sizes[0] < 10;
