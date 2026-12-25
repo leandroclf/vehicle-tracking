@@ -9,7 +9,7 @@ const AUTO_SAVE = <p className="text-sm text-gray-500 dark:text-gray-400">As alt
 
 export default function SettingsPage() {
   const [activeTab, setActiveTab] = useState('geral');
-  const { settings, updatePreferences, updateNotifications } = useSettings();
+  const { settings, isLoaded, error, updatePreferences, updateNotifications } = useSettings();
   const { theme: currentTheme, setTheme } = useTheme();
   // O tema só é conhecido no navegador
   const [mounted, setMounted] = useState(false);
@@ -19,9 +19,9 @@ export default function SettingsPage() {
     toast.error('Não foi possível salvar a configuração. Tente novamente.');
   };
   const savePreferences = (changes: Partial<Settings['preferences']>) =>
-    updatePreferences({ ...settings.preferences, ...changes }).catch(reportFailure);
+    updatePreferences(changes).catch(reportFailure);
   const saveNotifications = (changes: Partial<Settings['notifications']>) =>
-    updateNotifications({ ...settings.notifications, ...changes }).catch(reportFailure);
+    updateNotifications(changes).catch(reportFailure);
   const saveMap = (changes: Partial<Settings['preferences']['map_settings']>) =>
     savePreferences({ map_settings: { ...settings.preferences.map_settings, ...changes } });
 
@@ -45,6 +45,10 @@ export default function SettingsPage() {
     setTheme(theme);
     void savePreferences({ theme: theme as Settings['preferences']['theme'] });
   };
+
+  if (!isLoaded) {
+    return <p className="p-6 text-gray-600 dark:text-gray-300">{error ?? 'Carregando configurações...'}</p>;
+  }
 
   return (
     <div className="container mx-auto p-6">
