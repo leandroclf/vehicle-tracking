@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '@/lib/auth';
+import { formatDay } from '@/lib/date-range';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Alert } from '@/components/ui/Alert';
@@ -424,7 +425,7 @@ export default function DriversPage() {
                     <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">{driver.license_type || '-'}</td>
                     <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
                       {driver.license_expiry 
-                        ? new Date(driver.license_expiry).toLocaleDateString('pt-BR') 
+                        ? formatDay(driver.license_expiry)
                         : '-'}
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-sm">

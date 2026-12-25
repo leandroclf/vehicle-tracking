@@ -1,79 +1,49 @@
 "use client";
 
-import React, { useState, ChangeEvent, FormEvent } from 'react';
+import React, { useEffect, useState, ChangeEvent } from 'react';
+import { useTheme } from 'next-themes';
 import { toast } from 'sonner';
-import { Tabs } from '@/components/ui/Tabs';
-import { useSettings } from '@/lib/settings';
+import { Settings, useSettings } from '@/lib/settings';
+
+const AUTO_SAVE = <p className="text-sm text-gray-500 dark:text-gray-400">As alterações são salvas automaticamente.</p>;
 
 export default function SettingsPage() {
   const [activeTab, setActiveTab] = useState('geral');
-  const { settings, isLoading, updatePreferences, updateNotifications } = useSettings();
+  const { settings, updatePreferences, updateNotifications } = useSettings();
+  const { theme: currentTheme, setTheme } = useTheme();
+  // O tema só é conhecido no navegador
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+
+  const reportFailure = () => {
+    toast.error('Não foi possível salvar a configuração. Tente novamente.');
+  };
+  const savePreferences = (changes: Partial<Settings['preferences']>) =>
+    updatePreferences({ ...settings.preferences, ...changes }).catch(reportFailure);
+  const saveNotifications = (changes: Partial<Settings['notifications']>) =>
+    updateNotifications({ ...settings.notifications, ...changes }).catch(reportFailure);
+  const saveMap = (changes: Partial<Settings['preferences']['map_settings']>) =>
+    savePreferences({ map_settings: { ...settings.preferences.map_settings, ...changes } });
 
   const handleInputChange = (e: ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
-    const { id, value, type } = e.target;
-    const checked = (e.target as HTMLInputElement).checked;
-    
-    // Identificar a categoria da configuração
+    const { id, type } = e.target;
+    const value = type === 'checkbox' ? (e.target as HTMLInputElement).checked
+      : type === 'number' || type === 'range' ? Number(e.target.value)
+      : e.target.value;
     const [category, setting, subSetting] = id.split('.');
-    
-    if (category === 'preferences') {
-      if (setting === 'map_settings') {
-        updatePreferences({
-          ...settings.preferences,
-          map_settings: {
-            ...settings.preferences.map_settings,
-            [subSetting]: type === 'checkbox' ? checked : value
-          }
-        });
-      } else {
-        updatePreferences({
-          ...settings.preferences,
-          [setting]: type === 'checkbox' ? checked : value
-        });
-      }
-    } else if (category === 'notifications') {
-      updateNotifications({
-        ...settings.notifications,
-        [setting]: type === 'checkbox' ? checked : value
-      });
-    }
+
+    if (category === 'notifications') void saveNotifications({ [setting]: value });
+    else if (setting === 'map_settings') void saveMap({ [subSetting]: value });
+    else void savePreferences({ [setting]: value });
   };
 
   const handleMapStyleChange = (style: string) => {
-    updatePreferences({
-      ...settings.preferences,
-      map_settings: {
-        ...settings.preferences.map_settings,
-        style: style as 'standard' | 'satellite' | 'terrain' | 'night'
-      }
-    });
+    void saveMap({ style: style as Settings['preferences']['map_settings']['style'] });
   };
 
   const handleThemeChange = (theme: string) => {
-    updatePreferences({
-      ...settings.preferences,
-      theme: theme as 'light' | 'dark' | 'system'
-    });
-  };
-
-  const handleSubmitGeneral = async (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    try {
-      toast.success('Configurações gerais salvas com sucesso!');
-    } catch (error) {
-      console.error('Erro ao salvar configurações:', error);
-      toast.error('Erro ao salvar configurações. Tente novamente.');
-    }
-  };
-
-  const handleSubmitNotifications = async (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    try {
-      toast.success('Configurações de notificações salvas com sucesso!');
-    } catch (error) {
-      console.error('Erro ao salvar configurações de notificações:', error);
-      toast.error('Erro ao salvar configurações. Tente novamente.');
-    }
+    setTheme(theme);
+    void savePreferences({ theme: theme as Settings['preferences']['theme'] });
   };
 
   return (
@@ -112,7 +82,7 @@ export default function SettingsPage() {
         
         <div className="p-6">
           {activeTab === 'geral' && (
-            <form onSubmit={handleSubmitGeneral}>
+            <div>
               <div className="mb-6">
                 <h2 className="text-lg font-semibold mb-4 dark:text-gray-200">Unidades de Medida</h2>
                 <div className="space-y-4">
@@ -154,20 +124,12 @@ export default function SettingsPage() {
                 </div>
               </div>
               
-              <div className="flex justify-end space-x-3">
-                <button
-                  type="submit"
-                  className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 disabled:opacity-50"
-                  disabled={isLoading}
-                >
-                  {isLoading ? 'Salvando...' : 'Salvar Alterações'}
-                </button>
-              </div>
-            </form>
+              {AUTO_SAVE}
+            </div>
           )}
           
           {activeTab === 'notificacoes' && (
-            <form onSubmit={handleSubmitNotifications}>
+            <div>
               <div className="mb-6">
                 <h2 className="text-lg font-semibold mb-4 dark:text-gray-200">Configurações de Notificações</h2>
                 <div className="space-y-4">
@@ -242,10 +204,7 @@ export default function SettingsPage() {
                             ? [...settings.notifications.notification_types, type]
                             : settings.notifications.notification_types.filter(t => t !== type);
                           
-                          updateNotifications({
-                            ...settings.notifications,
-                            notification_types: newTypes
-                          });
+                          void saveNotifications({ notification_types: newTypes });
                         }}
                       />
                       <label htmlFor={`notification_type_${type}`} className="text-sm font-medium text-gray-700 dark:text-gray-300">
@@ -256,16 +215,8 @@ export default function SettingsPage() {
                 </div>
               </div>
               
-              <div className="flex justify-end space-x-3">
-                <button
-                  type="submit"
-                  className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 disabled:opacity-50"
-                  disabled={isLoading}
-                >
-                  {isLoading ? 'Salvando...' : 'Salvar Alterações'}
-                </button>
-              </div>
-            </form>
+              {AUTO_SAVE}
+            </div>
           )}
           
           {activeTab === 'interface' && (
@@ -282,7 +233,7 @@ export default function SettingsPage() {
                         <div 
                           key={theme}
                           className={`border p-3 rounded-lg cursor-pointer ${
-                            settings.preferences.theme === theme ? 'border-blue-500 bg-blue-50 dark:bg-blue-900/30' : 'border-gray-300 dark:border-gray-600'
+                            mounted && currentTheme === theme ? 'border-blue-500 bg-blue-50 dark:bg-blue-900/30' : 'border-gray-300 dark:border-gray-600'
                           }`}
                           onClick={() => handleThemeChange(theme)}
                         >
@@ -332,16 +283,7 @@ export default function SettingsPage() {
                 </div>
               </div>
               
-              <div className="flex justify-end space-x-3">
-                <button
-                  type="button"
-                  className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 disabled:opacity-50"
-                  disabled={isLoading}
-                  onClick={() => toast.success('Configurações de interface salvas com sucesso!')}
-                >
-                  {isLoading ? 'Salvando...' : 'Salvar Alterações'}
-                </button>
-              </div>
+              {AUTO_SAVE}
             </div>
           )}
           
@@ -390,7 +332,7 @@ export default function SettingsPage() {
                       value={settings.preferences.map_settings.default_zoom}
                       onChange={handleInputChange}
                     />
-                    <div className="flex justify-between text-xs text-gray-500">
+                    <div className="flex justify-between text-xs text-gray-500 dark:text-gray-400">
                       <span>Cidade</span>
                       <span>Rua</span>
                     </div>
@@ -424,16 +366,7 @@ export default function SettingsPage() {
                 </div>
               </div>
               
-              <div className="flex justify-end space-x-3">
-                <button
-                  type="button"
-                  className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 disabled:opacity-50"
-                  disabled={isLoading}
-                  onClick={() => toast.success('Configurações do mapa salvas com sucesso!')}
-                >
-                  {isLoading ? 'Salvando...' : 'Salvar Alterações'}
-                </button>
-              </div>
+              {AUTO_SAVE}
             </div>
           )}
         </div>

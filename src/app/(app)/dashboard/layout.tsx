@@ -8,7 +8,6 @@ import { SkipToContent } from '@/components/ui/SkipToContent';
 import { VehicleProvider } from '@/lib/vehicles-client';
 import PanelLayout from '@/components/dashboard/PanelLayout';
 import { AlertProvider } from '@/lib/alerts';
-import { ReportProvider } from '@/lib/reports';
 import { useSidebar } from '@/lib/sidebar-context';
 // Removendo importações redundantes
 // import Header from '@/components/layout/Header';
@@ -114,9 +113,7 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
   return (
     <VehicleProvider>
       <AlertProvider>
-        <ReportProvider>
-          <DashboardLayoutContent>{children}</DashboardLayoutContent>
-        </ReportProvider>
+        <DashboardLayoutContent>{children}</DashboardLayoutContent>
       </AlertProvider>
     </VehicleProvider>
   );

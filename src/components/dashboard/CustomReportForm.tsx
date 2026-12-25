@@ -5,71 +5,48 @@ import { Button } from '@/components/ui/Button';
 import { Alert } from '@/components/ui/Alert';
 import { Card } from '@/components/ui/Card';
 import { Plus, Trash2, ArrowRight } from 'lucide-react';
+import {
+  CUSTOM_FIELD_IDS, CUSTOM_FIELDS, CustomField, CustomFilter, FILTER_FIELD_IDS, FILTERABLE, FilterField, isTextFilter, Operator, OPERATORS, ReportFormat,
+} from '@/lib/reports/report-types';
 
 interface Vehicle {
-  id: string;
+  id: number;
   plate: string;
   model: string;
 }
 
+export interface CustomReportData {
+  title: string;
+  vehicleIds: string[];
+  startDate: string;
+  endDate: string;
+  format: ReportFormat;
+  customFields: CustomField[];
+  customFilters: CustomFilter[];
+}
+
 interface CustomReportFormProps {
   vehicles: Vehicle[];
-  onSubmit: (data: {
-    title: string;
-    vehicleIds: string[];
-    startDate: string;
-    endDate: string;
-    format: 'PDF' | 'Excel';
-    customFields: string[];
-    customFilters: {
-      field: string;
-      operator: string;
-      value: string | number;
-    }[];
-  }) => Promise<void>;
+  onSubmit: (data: CustomReportData) => Promise<void>;
   isSubmitting: boolean;
 }
 
-const AVAILABLE_FIELDS = [
-  { id: 'timestamp', name: 'Data/Hora' },
-  { id: 'latitude', name: 'Latitude' },
-  { id: 'longitude', name: 'Longitude' },
-  { id: 'speed', name: 'Velocidade' },
-  { id: 'altitude', name: 'Altitude' },
-  { id: 'direction', name: 'Direção' },
-  { id: 'odometer', name: 'Odômetro' },
-  { id: 'fuel_level', name: 'Nível de Combustível' },
-  { id: 'fuel_consumption', name: 'Consumo de Combustível' },
-  { id: 'engine_temp', name: 'Temperatura do Motor' },
-  { id: 'rpm', name: 'RPM' },
-  { id: 'acceleration', name: 'Aceleração' },
-  { id: 'braking', name: 'Frenagem' },
-  { id: 'ignition', name: 'Ignição' },
-  { id: 'battery', name: 'Bateria' },
-  { id: 'address', name: 'Endereço' }
-];
+interface FilterDraft {
+  field: FilterField;
+  operator: Operator;
+  value: string;
+}
 
-const OPERATORS = [
-  { id: 'eq', name: 'Igual a' },
-  { id: 'gt', name: 'Maior que' },
-  { id: 'lt', name: 'Menor que' },
-  { id: 'gte', name: 'Maior ou igual a' },
-  { id: 'lte', name: 'Menor ou igual a' },
-  { id: 'contains', name: 'Contém' }
-];
+const DEFAULT_FIELDS: CustomField[] = ['timestamp', 'event', 'speed'];
 
 export default function CustomReportForm({ vehicles, onSubmit, isSubmitting }: CustomReportFormProps) {
   const [title, setTitle] = useState('');
   const [selectedVehicles, setSelectedVehicles] = useState<string[]>([]);
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
-  const [reportFormat, setReportFormat] = useState<'PDF' | 'Excel'>('PDF');
-  const [selectedFields, setSelectedFields] = useState<string[]>(['timestamp', 'speed', 'address']);
-  const [filters, setFilters] = useState<{
-    field: string;
-    operator: string;
-    value: string;
-  }[]>([]);
+  const [reportFormat, setReportFormat] = useState<ReportFormat>('pdf');
+  const [selectedFields, setSelectedFields] = useState(DEFAULT_FIELDS);
+  const [filters, setFilters] = useState<FilterDraft[]>([]);
   const [error, setError] = useState('');
 
   const handleAddFilter = () => {
@@ -80,13 +57,16 @@ export default function CustomReportForm({ vehicles, onSubmit, isSubmitting }: C
     setFilters(filters.filter((_, i) => i !== index));
   };
 
-  const updateFilter = (index: number, key: 'field' | 'operator' | 'value', value: string) => {
-    const newFilters = [...filters];
-    newFilters[index][key] = value;
-    setFilters(newFilters);
+  const updateFilter = (index: number, change: Partial<FilterDraft>) => {
+    setFilters(filters.map((filter, i) => {
+      if (i !== index) return filter;
+      const next = { ...filter, ...change };
+      // Ao trocar o campo, o operador anterior pode não servir para ele
+      return FILTERABLE[next.field].includes(next.operator) ? next : { ...next, operator: 'eq' };
+    }));
   };
 
-  const toggleField = (fieldId: string) => {
+  const toggleField = (fieldId: CustomField) => {
     if (selectedFields.includes(fieldId)) {
       setSelectedFields(selectedFields.filter(f => f !== fieldId));
     } else {
@@ -108,24 +88,16 @@ export default function CustomReportForm({ vehicles, onSubmit, isSubmitting }: C
       return;
     }
     
-    // Validar filtros
-    for (const filter of filters) {
-      if (!filter.field || !filter.operator || filter.value === '') {
-        setError('Todos os campos do filtro devem ser preenchidos');
-        return;
-      }
+    const customFilters: CustomFilter[] = filters.map(({ field, operator, value }) => ({
+      field,
+      operator,
+      value: isTextFilter(field) ? value.trim() : Number(value.replace(',', '.') || NaN),
+    }));
+    if (customFilters.some(({ value }) => value === '' || Number.isNaN(value))) {
+      setError('Preencha o valor de cada filtro; use número para velocidade, direção e coordenadas');
+      return;
     }
-    
-    // Converter valores para número quando apropriado
-    const processedFilters = filters.map(filter => {
-      const isNumeric = ['speed', 'altitude', 'odometer', 'fuel_level', 'fuel_consumption', 'engine_temp', 'rpm'].includes(filter.field);
-      return {
-        field: filter.field,
-        operator: filter.operator,
-        value: isNumeric ? parseFloat(filter.value) : filter.value
-      };
-    });
-    
+
     try {
       await onSubmit({
         title,
@@ -134,26 +106,13 @@ export default function CustomReportForm({ vehicles, onSubmit, isSubmitting }: C
         endDate,
         format: reportFormat,
         customFields: selectedFields,
-        customFilters: processedFilters
+        customFilters
       });
       
-      // Limpar formulário após envio bem-sucedido
-      setTitle('');
-      setSelectedVehicles([]);
-      setStartDate('');
-      setEndDate('');
-      setReportFormat('PDF');
-      setSelectedFields(['timestamp', 'speed', 'address']);
-      setFilters([]);
     } catch (err) {
       console.error('Erro ao enviar relatório customizado:', err);
       setError('Ocorreu um erro ao enviar o relatório');
     }
-  };
-
-  const getFieldName = (fieldId: string) => {
-    const field = AVAILABLE_FIELDS.find(f => f.id === fieldId);
-    return field ? field.name : fieldId;
   };
 
   return (
@@ -163,7 +122,7 @@ export default function CustomReportForm({ vehicles, onSubmit, isSubmitting }: C
       
       <form onSubmit={handleSubmit}>
         <div className="mb-4">
-          <label htmlFor="reportTitle" className="block text-sm font-medium text-gray-700 mb-1">
+          <label htmlFor="reportTitle" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
             Título do Relatório *
           </label>
           <input
@@ -178,7 +137,7 @@ export default function CustomReportForm({ vehicles, onSubmit, isSubmitting }: C
         </div>
         
         <div className="mb-4">
-          <label htmlFor="vehicleSelect" className="block text-sm font-medium text-gray-700 mb-1">
+          <label htmlFor="vehicleSelect" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
             Veículos *
           </label>
           <select
@@ -195,12 +154,12 @@ export default function CustomReportForm({ vehicles, onSubmit, isSubmitting }: C
               </option>
             ))}
           </select>
-          <p className="text-xs text-gray-500 mt-1">Segure Ctrl para selecionar múltiplos veículos</p>
+          <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">Segure Ctrl para selecionar múltiplos veículos</p>
         </div>
         
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
           <div>
-            <label htmlFor="startDate" className="block text-sm font-medium text-gray-700 mb-1">
+            <label htmlFor="startDate" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
               Data Inicial *
             </label>
             <input
@@ -214,7 +173,7 @@ export default function CustomReportForm({ vehicles, onSubmit, isSubmitting }: C
           </div>
           
           <div>
-            <label htmlFor="endDate" className="block text-sm font-medium text-gray-700 mb-1">
+            <label htmlFor="endDate" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
               Data Final *
             </label>
             <input
@@ -229,7 +188,7 @@ export default function CustomReportForm({ vehicles, onSubmit, isSubmitting }: C
         </div>
         
         <div className="mb-6">
-          <label className="block text-sm font-medium text-gray-700 mb-1">
+          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
             Formato
           </label>
           <div className="flex space-x-4">
@@ -237,9 +196,9 @@ export default function CustomReportForm({ vehicles, onSubmit, isSubmitting }: C
               <input
                 type="radio"
                 name="reportFormat"
-                value="PDF"
-                checked={reportFormat === 'PDF'}
-                onChange={() => setReportFormat('PDF')}
+                value="pdf"
+                checked={reportFormat === 'pdf'}
+                onChange={() => setReportFormat('pdf')}
                 className="h-4 w-4 text-blue-600"
                 disabled={isSubmitting}
               />
@@ -249,9 +208,9 @@ export default function CustomReportForm({ vehicles, onSubmit, isSubmitting }: C
               <input
                 type="radio"
                 name="reportFormat"
-                value="Excel"
-                checked={reportFormat === 'Excel'}
-                onChange={() => setReportFormat('Excel')}
+                value="excel"
+                checked={reportFormat === 'excel'}
+                onChange={() => setReportFormat('excel')}
                 className="h-4 w-4 text-green-600"
                 disabled={isSubmitting}
               />
@@ -261,20 +220,20 @@ export default function CustomReportForm({ vehicles, onSubmit, isSubmitting }: C
         </div>
         
         <div className="mb-6">
-          <label className="block text-sm font-medium text-gray-700 mb-2">
+          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
             Campos a Incluir *
           </label>
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2">
-            {AVAILABLE_FIELDS.map((field) => (
-              <label key={field.id} className="inline-flex items-center p-2 border rounded-md hover:bg-gray-50">
+            {CUSTOM_FIELD_IDS.map((field) => (
+              <label key={field} className="inline-flex items-center p-2 border rounded-md hover:bg-gray-50 dark:hover:bg-gray-700">
                 <input
                   type="checkbox"
-                  checked={selectedFields.includes(field.id)}
-                  onChange={() => toggleField(field.id)}
+                  checked={selectedFields.includes(field)}
+                  onChange={() => toggleField(field)}
                   className="h-4 w-4 text-blue-600"
                   disabled={isSubmitting}
                 />
-                <span className="ml-2 text-sm">{field.name}</span>
+                <span className="ml-2 text-sm">{CUSTOM_FIELDS[field]}</span>
               </label>
             ))}
           </div>
@@ -282,7 +241,7 @@ export default function CustomReportForm({ vehicles, onSubmit, isSubmitting }: C
         
         <div className="mb-6">
           <div className="flex justify-between items-center mb-2">
-            <label className="block text-sm font-medium text-gray-700">
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
               Filtros
             </label>
             <Button 
@@ -298,7 +257,7 @@ export default function CustomReportForm({ vehicles, onSubmit, isSubmitting }: C
           </div>
           
           {filters.length === 0 ? (
-            <p className="text-sm text-gray-500 p-2 border border-dashed border-gray-300 rounded-md">
+            <p className="text-sm text-gray-500 dark:text-gray-400 p-2 border border-dashed border-gray-300 rounded-md">
               Sem filtros. Os dados não serão filtrados.
             </p>
           ) : (
@@ -307,30 +266,33 @@ export default function CustomReportForm({ vehicles, onSubmit, isSubmitting }: C
                 <div key={index} className="flex items-center gap-2 p-2 border border-gray-200 rounded-md">
                   <select
                     value={filter.field}
-                    onChange={(e) => updateFilter(index, 'field', e.target.value)}
+                    onChange={(e) => updateFilter(index, { field: e.target.value as FilterField })}
+                    aria-label="Campo do filtro"
                     className="flex-1 border border-gray-300 rounded-md px-2 py-1 text-sm"
                     disabled={isSubmitting}
                   >
-                    {AVAILABLE_FIELDS.map((field) => (
-                      <option key={field.id} value={field.id}>{field.name}</option>
+                    {FILTER_FIELD_IDS.map((field) => (
+                      <option key={field} value={field}>{CUSTOM_FIELDS[field]}</option>
                     ))}
                   </select>
                   
                   <select
                     value={filter.operator}
-                    onChange={(e) => updateFilter(index, 'operator', e.target.value)}
+                    onChange={(e) => updateFilter(index, { operator: e.target.value as Operator })}
+                    aria-label="Operador do filtro"
                     className="flex-1 border border-gray-300 rounded-md px-2 py-1 text-sm"
                     disabled={isSubmitting}
                   >
-                    {OPERATORS.map((op) => (
-                      <option key={op.id} value={op.id}>{op.name}</option>
+                    {FILTERABLE[filter.field].map((operator) => (
+                      <option key={operator} value={operator}>{OPERATORS[operator]}</option>
                     ))}
                   </select>
                   
                   <input
                     type="text"
                     value={filter.value}
-                    onChange={(e) => updateFilter(index, 'value', e.target.value)}
+                    onChange={(e) => updateFilter(index, { value: e.target.value })}
+                    aria-label="Valor do filtro"
                     className="flex-1 border border-gray-300 rounded-md px-2 py-1 text-sm"
                     placeholder="Valor"
                     disabled={isSubmitting}
@@ -363,4 +325,4 @@ export default function CustomReportForm({ vehicles, onSubmit, isSubmitting }: C
       </form>
     </Card>
   );
-} 
+}

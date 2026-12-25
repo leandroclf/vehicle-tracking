@@ -4,6 +4,8 @@ import { db } from '@/lib/database';
 import { reports } from '@/lib/schema';
 import { count, desc, eq } from 'drizzle-orm';
 import { z } from 'zod';
+import { periodEnd } from '@/lib/date-range';
+import { CustomFilter, REPORT_TYPE_IDS } from '@/lib/reports/report-types';
 import {
   generateReportContent,
   getAllUserVehicles,
@@ -17,16 +19,16 @@ interface ReportParams {
   vehicle_ids: string[];
   format: string;
   custom_fields?: string[];
-  custom_filters?: Record<string, unknown>;
+  custom_filters?: CustomFilter[];
 }
 
 const createReportSchema = z.object({
-  reportType: z.string().min(1),
-  startDate: z.string().min(1),
-  endDate: z.string().min(1),
+  reportType: z.enum(REPORT_TYPE_IDS),
+  startDate: z.coerce.date(),
+  endDate: periodEnd,
   // Lista vazia significa "todos os veículos do usuário"
   vehicleIds: z.array(z.coerce.number().int().positive()).optional().default([]),
-  format: z.string().optional().default('pdf'),
+  format: z.enum(['pdf', 'excel', 'csv']).default('pdf'),
 });
 
 // Mapeia uma linha da tabela para o shape consumido pela tela de relatórios
@@ -40,8 +42,10 @@ function toApiShape(row: typeof reports.$inferSelect) {
     status: (row.status ?? 'completed') as 'processing' | 'completed' | 'error',
     created_at: row.createdAt,
     vehicle_ids: params.vehicle_ids ?? [],
+    format: params.format ?? 'pdf',
     custom_fields: params.custom_fields,
-    custom_filters: params.custom_filters,
+    // Relatórios antigos guardaram um objeto vazio
+    custom_filters: Array.isArray(params.custom_filters) ? params.custom_filters : undefined,
   };
 }
 
@@ -69,9 +73,7 @@ export async function POST(request: NextRequest) {
     }
 
     const { reportType, startDate, endDate, vehicleIds, format } = parsed.data;
-    const start = new Date(startDate);
-    const end = new Date(endDate);
-    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || start > end) {
+    if (startDate > endDate) {
       return NextResponse.json({ error: 'Período inválido' }, { status: 400 });
     }
 
@@ -85,11 +87,11 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const content = await generateReportContent(owned, start, end);
+    const content = await generateReportContent(owned, startDate, endDate);
 
     const params: ReportParams = {
-      start_date: start.toISOString(),
-      end_date: end.toISOString(),
+      start_date: startDate.toISOString(),
+      end_date: endDate.toISOString(),
       vehicle_ids: owned.map(v => String(v.id)),
       format,
     };
@@ -98,7 +100,7 @@ export async function POST(request: NextRequest) {
       .insert(reports)
       .values({
         userId,
-        title: `Relatório ${reportType} (${startDate} a ${endDate})`,
+        title: `Relatório ${reportType} (${params.start_date} a ${params.end_date})`,
         type: reportType,
         params,
         status: 'completed',

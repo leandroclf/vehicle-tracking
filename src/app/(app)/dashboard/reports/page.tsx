@@ -5,17 +5,18 @@ import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Alert } from '@/components/ui/Alert';
 import { DataTable, DataTableColumn } from '@/components/ui/data-table';
-import { Eye, Download, RefreshCw, Plus, Calendar, ListFilter } from 'lucide-react';
-import { useReports } from '@/lib/reports';
+import { Eye, Download, RefreshCw, Plus, ListFilter } from 'lucide-react';
+import { formatDay } from '@/lib/date-range';
+import { downloadReport } from '@/lib/reports/download';
+import { CustomFilter, REPORT_TYPE_IDS, ReportFormat, reportTypeName } from '@/lib/reports/report-types';
 import ReportDetails from '@/components/dashboard/ReportDetails';
 import ReportSummary from '@/components/dashboard/ReportSummary';
-import CustomReportForm from '@/components/dashboard/CustomReportForm';
-import { format } from 'date-fns';
+import CustomReportForm, { CustomReportData } from '@/components/dashboard/CustomReportForm';
 import { toast } from 'sonner';
 import { useAuth } from '@/lib/auth';
 
 interface Vehicle {
-  id: string;
+  id: number;
   plate: string;
   model: string;
 }
@@ -28,18 +29,9 @@ interface Report {
   status: 'processing' | 'completed' | 'error';
   created_at: string;
   vehicle_ids: string[];
-  schedule?: {
-    frequency: 'daily' | 'weekly' | 'monthly';
-    dayOfWeek?: number;
-    dayOfMonth?: number;
-    nextRunDate: string;
-  };
+  format: ReportFormat;
   custom_fields?: string[];
-  custom_filters?: {
-    field: string;
-    operator: string;
-    value: string | number;
-  }[];
+  custom_filters?: CustomFilter[];
 }
 
 interface ApiResponse {
@@ -56,30 +48,6 @@ interface ApiReportsResponse extends ApiResponse {
   };
 }
 
-const formatDate = (dateString: string) => {
-  try {
-    return format(new Date(dateString), 'dd/MM/yyyy');
-  } catch (error) {
-    return dateString;
-  }
-};
-
-const getReportTypeName = (type: string) => {
-  const types: Record<string, string> = {
-    'movement': 'Movimentação de Veículos',
-    'stops': 'Paradas',
-    'geofence': 'Violações de Geocerca',
-    'speed': 'Excesso de Velocidade',
-    'mileage': 'Quilometragem',
-    'consumption': 'Consumo de Combustível',
-    'behavior': 'Comportamento do Motorista',
-    'efficiency': 'Eficiência Operacional',
-    'custom': 'Relatório Customizado'
-  };
-  
-  return types[type] || type;
-};
-
 export default function ReportsPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -95,7 +63,6 @@ export default function ReportsPage() {
   const [currentPage, setCurrentPage] = useState(1);
   const [selectedReport, setSelectedReport] = useState<Report | null>(null);
   const [showCustomForm, setShowCustomForm] = useState(false);
-  const { getReportTypes } = useReports();
   const { token } = useAuth();
   
   const limit = 10;
@@ -210,7 +177,9 @@ export default function ReportsPage() {
   };
   
   const handleDownload = (report: Report) => {
-    window.open(`/api/reports/${report.id}/download?format=${reportFormat}`, '_blank');
+    downloadReport(report.id, report.format, token).catch((error: unknown) =>
+      toast.error(error instanceof Error ? error.message : 'Erro ao baixar relatório')
+    );
   };
   
   const refreshReports = () => {
@@ -221,19 +190,7 @@ export default function ReportsPage() {
     return Math.ceil(total / itemsPerPage);
   };
   
-  const handleCustomReportSubmit = async (data: {
-    title: string;
-    vehicleIds: string[];
-    startDate: string;
-    endDate: string;
-    format: 'PDF' | 'Excel';
-    customFields: string[];
-    customFilters: {
-      field: string;
-      operator: string;
-      value: string | number;
-    }[];
-  }) => {
+  const handleCustomReportSubmit = async (data: CustomReportData) => {
     if (!token) {
       setError('Usuário não autenticado');
       return;
@@ -250,13 +207,7 @@ export default function ReportsPage() {
           'Authorization': `Bearer ${token}`
         },
         body: JSON.stringify({
-          title: data.title,
-          vehicleIds: data.vehicleIds,
-          startDate: data.startDate,
-          endDate: data.endDate,
-          format: data.format.toLowerCase(),
-          customFields: data.customFields,
-          customFilters: data.customFilters,
+          ...data,
           reportType: 'custom'
         }),
       });
@@ -283,13 +234,13 @@ export default function ReportsPage() {
     {
       key: 'report_type',
       title: 'Tipo',
-      render: (_value, report) => getReportTypeName(report.report_type)
+      render: (_value, report) => reportTypeName(report.report_type)
     },
     {
       key: 'period',
       title: 'Período',
       render: (_value, report) => (
-        `${formatDate(report.start_date)} - ${formatDate(report.end_date)}`
+        `${formatDay(report.start_date)} - ${formatDay(report.end_date)}`
       )
     },
     {
@@ -304,17 +255,6 @@ export default function ReportsPage() {
           {report.status === 'processing' && 'Em processamento'}
           {report.status === 'completed' && 'Concluído'}
           {report.status === 'error' && 'Erro'}
-        </span>
-      )
-    },
-    {
-      key: 'schedule',
-      title: 'Agendamento',
-      render: (_value, report) => (
-        <span>
-          {report.schedule ? (
-            <Calendar size={16} className="text-blue-500" />
-          ) : null}
         </span>
       )
     },
@@ -386,11 +326,14 @@ export default function ReportsPage() {
           </div>
           
           {showCustomForm ? (
+            <>
+            {error && <Alert variant="destructive">{error}</Alert>}
             <CustomReportForm
               vehicles={vehicles}
               onSubmit={handleCustomReportSubmit}
               isSubmitting={submitting}
             />
+            </>
           ) : (
             <Card className="p-4">
               <h2 className="text-lg font-semibold mb-4">Gerar Relatório</h2>
@@ -398,7 +341,7 @@ export default function ReportsPage() {
               
               <form onSubmit={handleSubmit}>
                 <div className="mb-4">
-                  <label htmlFor="reportType" className="block text-sm font-medium text-gray-700 mb-1">
+                  <label htmlFor="reportType" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                     Tipo de Relatório
                   </label>
                   <select
@@ -409,14 +352,14 @@ export default function ReportsPage() {
                     disabled={submitting}
                   >
                     <option value="">Selecione o tipo</option>
-                    {getReportTypes().filter(type => type.id !== 'custom').map(type => (
-                      <option key={type.id} value={type.id}>{type.name}</option>
+                    {REPORT_TYPE_IDS.map(type => (
+                      <option key={type} value={type}>{reportTypeName(type)}</option>
                     ))}
                   </select>
                 </div>
 
               <div className="mb-4">
-                <label htmlFor="vehicleIds" className="block text-sm font-medium text-gray-700 mb-1">
+                <label htmlFor="vehicleIds" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                   Veículos
                 </label>
                 <select
@@ -439,14 +382,14 @@ export default function ReportsPage() {
                     </option>
                   ))}
                 </select>
-                <p className="text-xs text-gray-500 mt-1">
+                <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
                   Segure Ctrl para selecionar múltiplos veículos
                 </p>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
                 <div>
-                  <label htmlFor="startDate" className="block text-sm font-medium text-gray-700 mb-1">
+                  <label htmlFor="startDate" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                     Data Inicial
                   </label>
                   <input
@@ -460,7 +403,7 @@ export default function ReportsPage() {
                 </div>
                 
                 <div>
-                  <label htmlFor="endDate" className="block text-sm font-medium text-gray-700 mb-1">
+                  <label htmlFor="endDate" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                     Data Final
                   </label>
                   <input
@@ -474,8 +417,10 @@ export default function ReportsPage() {
                 </div>
               </div>
 
+              <p className="mb-4 text-xs text-gray-500 dark:text-gray-400">Os dias seguem o horário UTC.</p>
+
               <div className="mb-6">
-                <label className="block text-sm font-medium text-gray-700 mb-1">
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                   Formato
                 </label>
                 <div className="flex space-x-4">
@@ -549,7 +494,7 @@ export default function ReportsPage() {
                 
                 {totalReports > limit && (
                   <div className="mt-4 flex items-center justify-between">
-                    <span className="text-sm text-gray-500">
+                    <span className="text-sm text-gray-500 dark:text-gray-400">
                       Página {currentPage} de {calculateTotalPages(totalReports, limit)}
                     </span>
                     <div className="flex gap-2">

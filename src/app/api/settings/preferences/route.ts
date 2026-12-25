@@ -10,6 +10,8 @@ const preferencesSchema = z.object({
   dashboard_layout: z.enum(['compact', 'detailed', 'grid']).default('detailed'),
   favorite_vehicles: z.array(z.string()).default([]),
   default_page: z.enum(['dashboard', 'map', 'vehicles', 'reports']).default('dashboard'),
+  distance_unit: z.enum(['km', 'mi']).default('km'),
+  language: z.enum(['pt-BR', 'en-US', 'es']).default('pt-BR'),
   map_settings: z.object({
     default_zoom: z.number().int().min(1).max(20).default(13),
     show_traffic: z.boolean().default(true),

@@ -200,10 +200,7 @@ export const SettingsProvider = ({ children }: { children: ReactNode }) => {
         throw new Error('Falha ao atualizar configurações de notificações');
       }
       
-      setSettings({
-        ...settings,
-        notifications
-      });
+      setSettings(current => ({ ...current, notifications }));
     } catch (error) {
       console.error('Erro ao atualizar notificações:', error);
       throw error;
@@ -228,10 +225,7 @@ export const SettingsProvider = ({ children }: { children: ReactNode }) => {
         throw new Error('Falha ao atualizar preferências');
       }
       
-      setSettings({
-        ...settings,
-        preferences
-      });
+      setSettings(current => ({ ...current, preferences }));
     } catch (error) {
       console.error('Erro ao atualizar preferências:', error);
       throw error;
