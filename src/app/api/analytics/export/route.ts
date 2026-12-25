@@ -6,7 +6,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAuth } from '@/lib/auth/auth-middleware';
 import { analyticsService } from '@/lib/analytics/analytics-service';
-import { analyticsFiltersSchema, toScope } from '@/lib/analytics/analytics-filters';
+import { analyticsFiltersSchema, ignoredFilters, toScope } from '@/lib/analytics/analytics-filters';
 import { z } from 'zod';
 
 // Schema para exportação
@@ -56,7 +56,8 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      data: result.data
+      data: result.data,
+      ignoredFilters: ignoredFilters(exportRequest.filters)
     });
 
   } catch (error) {

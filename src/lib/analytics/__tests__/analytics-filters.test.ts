@@ -13,6 +13,12 @@ describe('analyticsFiltersSchema', () => {
     expect(ignoredFilters(filters)).toEqual(['drivers']);
   });
 
+  it('aceita os nomes antigos da exportação', () => {
+    const filters = analyticsFiltersSchema.parse({ vehicleIds: ['7'], driverIds: ['a'], regions: ['b'] });
+    expect(toScope(filters).vehicleIds).toEqual([7]);
+    expect(ignoredFilters(filters)).toEqual(['driverIds', 'regions']);
+  });
+
   it('data final sem hora inclui o dia inteiro', () => {
     expect(toScope(analyticsFiltersSchema.parse({ dateRange: { end: '2026-01-02' } })).to).toBe('2026-01-02T23:59:59.999Z');
   });

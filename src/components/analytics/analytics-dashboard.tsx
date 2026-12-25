@@ -6,7 +6,7 @@
 'use client';
 
 import React, { useState, useCallback } from 'react';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { 
   RefreshCw, 
@@ -38,9 +38,6 @@ export function AnalyticsDashboard({ className }: AnalyticsDashboardProps) {
   const { fetchAlerts } = useAlerts();
   const [showExportDialog, setShowExportDialog] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
-  const [days, setDays] = useState<number | null>(null);
-  const vehicleIds = filters.vehicles.map(Number);
-
   /**
    * Handle manual refresh
    */
@@ -142,13 +139,10 @@ export function AnalyticsDashboard({ className }: AnalyticsDashboardProps) {
         <div className="flex items-center space-x-3">
           <DashboardFilters
             vehicles={vehicles}
-            selected={vehicleIds}
-            onChange={(selected) => setFilters({ ...filters, vehicles: selected.map(String) })}
-            days={days}
-            onDaysChange={(next, dateRange) => {
-              setDays(next);
-              setFilters({ ...filters, dateRange });
-            }}
+            selected={filters.vehicles}
+            onChange={(selected) => setFilters({ ...filters, vehicles: selected })}
+            days={filters.days}
+            onDaysChange={(days) => setFilters({ ...filters, days })}
           />
           
           <Button
@@ -220,7 +214,7 @@ export function AnalyticsDashboard({ className }: AnalyticsDashboardProps) {
                (data.security?.geofenceViolations?.value || 0)}
             </div>
             <p className="text-xs text-muted-foreground">
-              Velocidade e geocerca, últimos {days ?? 30} dias
+              Velocidade e geocerca, últimos {filters.days ?? 30} dias
             </p>
           </CardContent>
         </Card>
@@ -263,10 +257,10 @@ export function AnalyticsDashboard({ className }: AnalyticsDashboardProps) {
           <SecurityMetricsCard
             data={data?.security}
             loading={loading}
-            days={days ?? 30}
+            days={filters.days ?? 30}
           />
           
-          <PendingAlertsCard vehicleIds={vehicleIds} />
+          <PendingAlertsCard vehicleIds={filters.vehicles} />
         </div>
       </div>
 

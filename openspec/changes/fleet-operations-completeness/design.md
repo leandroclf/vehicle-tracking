@@ -10,13 +10,15 @@
 7. **Limite de login.** Contagem por conta, em Redis; sem resposta do Redis em 500 ms, contagem em memória do processo. Não há contagem por origem: o cabeçalho `X-Forwarded-For` é controlado pelo cliente quando a aplicação está exposta sem proxy.
 8. **Dados fabricados.** Tela sem fonte de dados perde o elemento em vez de exibir valor inventado. MFA responde 501: as tabelas não existem e nenhum código é entregue.
 9. **Analytics.** As métricas de segurança contavam alertas de todos os usuários; passam a filtrar pelos veículos do usuário. Eficiência de rota, tempo ocioso e manutenção saem do painel por falta de fonte.
-10. **Limites sob demanda.** `checkAlerts` consultava velocidade e combustível em julho de 2025. A refatoração `93fca2f` (novembro de 2025) trocou as consultas por uma lista vazia, sem decisão registrada. As duas regras voltam sobre `events` e `vehicle_status`, com o contrato de `AnalyticsAlert` mantido. `evaluated` e `notEvaluated` são acréscimos, para que lista vazia não pareça verificação feita. O hook chamava `/api/analytics/alerts/check`, rota que nunca existiu, e passa a usar a rota real. Nenhuma tela chama essa verificação.
-11. **Período no analytics.** A mesma refatoração deixou de aplicar o período em utilização e segurança; ele volta a valer. Veículos, motoristas e rotas nunca foram aplicados nas consultas.
+10. **Limites sob demanda.** `checkAlerts` consultava velocidade e combustível em julho de 2025. A refatoração `93fca2f` (novembro de 2025) trocou as consultas por uma lista vazia, sem decisão registrada. As duas regras voltam sobre `events` e `vehicle_status`, com o contrato de `AnalyticsAlert` mantido. `evaluated` e `notEvaluated` são acréscimos, para que lista vazia não pareça verificação feita. O hook chamava `/api/analytics/alerts/check`, rota que nunca existiu, e passa a usar a rota real. No hook, `checkAlerts` conserva o retorno antigo e `checkThresholds` traz também a cobertura. Nenhuma tela chama essa verificação.
+11. **Período no analytics.** A mesma refatoração deixou de aplicar o período em utilização e segurança; ele volta a valer. Veículos, motoristas e rotas nunca foram aplicados nas consultas. A exportação continua aceitando `vehicleIds`, `driverIds` e `regions`; o primeiro passa a ter efeito e os outros dois são declarados como ignorados.
 
 ## Questões em aberto
 - **Tabela de origem.** A regra antiga lia `vehicle_positions`, ausente do schema atual. Foi mapeada para eventos `location_update`, pela hora de recebimento. Não há prova de que a consulta antiga tenha funcionado em execução.
 - **Limites padrão.** Nenhum valor de velocidade ou combustível foi encontrado no histórico; quem chama precisa informar.
 - **Combustível antigo.** A regra não exigia leitura recente, e isso foi mantido.
+- **Unidade do combustível.** O alerta exibe `fuel_level` em %, como a regra antiga. O valor vem dos campos CAN ou OBD do rastreador e a unidade não foi confirmada com um aparelho.
+- **Desempenho.** A verificação e o período filtram por `events.created_at`, sem índice próprio. Medir com volume real antes de criar um.
 - **Insights.** Dependiam da função `analyze_fuel_efficiency` e da tabela `maintenance_schedules`, ausentes do schema. A API mantém o campo vazio e o declara em `unavailable`; a tela não o exibe.
 
 ## Rollback

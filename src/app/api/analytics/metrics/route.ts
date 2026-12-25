@@ -15,7 +15,7 @@ import type {
   AnalyticsInsight
 } from '@/types/analytics';
 
-const thresholdsSchema = z.object({ thresholds: z.record(z.number()).default({}) });
+const thresholdsSchema = z.object({ thresholds: z.record(z.number()).nullish().transform((value) => value ?? {}) });
 
 interface MetricsPayload {
   fleet?: FleetMetrics;

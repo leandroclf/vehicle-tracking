@@ -8,7 +8,6 @@ import { Input } from '@/components/ui/Input';
 import { Label } from '@/components/ui/label';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 
-const DAY = 24 * 60 * 60 * 1000;
 const PERIODS = [7, 30, 90];
 
 interface DashboardFiltersProps {
@@ -16,9 +15,9 @@ interface DashboardFiltersProps {
   /** Vazio: frota inteira */
   selected: number[];
   onChange: (vehicleIds: number[]) => void;
-  /** Dias do período; null usa a janela própria de cada métrica */
-  days: number | null;
-  onDaysChange: (days: number | null, dateRange?: { start: string }) => void;
+  /** Dias do período; sem valor, vale a janela própria de cada métrica */
+  days?: number;
+  onDaysChange: (days?: number) => void;
 }
 
 export function DashboardFilters({ vehicles, selected, onChange, days, onDaysChange }: DashboardFiltersProps) {
@@ -29,11 +28,6 @@ export function DashboardFilters({ vehicles, selected, onChange, days, onDaysCha
   const toggle = (id: number) =>
     onChange(selected.includes(id) ? selected.filter((current) => current !== id) : [...selected, id]);
 
-  const changePeriod = (value: string) => {
-    const next = value ? Number(value) : null;
-    onDaysChange(next, next ? { start: new Date(Date.now() - next * DAY).toISOString() } : undefined);
-  };
-
   return (
     <>
     <select
@@ -41,7 +35,7 @@ export function DashboardFilters({ vehicles, selected, onChange, days, onDaysCha
       title="Aplica-se a utilização e segurança; os dados da frota são atuais"
       className="h-10 rounded-md border border-gray-300 bg-white px-3 text-sm dark:border-gray-600 dark:bg-gray-800"
       value={days ?? ''}
-      onChange={(event) => changePeriod(event.target.value)}
+      onChange={(event) => onDaysChange(Number(event.target.value) || undefined)}
     >
       <option value="">Período padrão de cada gráfico</option>
       {PERIODS.map((period) => <option key={period} value={period}>Últimos {period} dias</option>)}

@@ -207,6 +207,7 @@ describe('analytics', () => {
     expect(result.evaluated).toEqual({ maxSpeed: { vehiclesWithData: 1, vehicles: 2 }, minFuelLevel: { vehiclesWithData: 1, vehicles: 2 } });
     expect(result.notEvaluated).toEqual(['maxIdleTime']);
     expect(await (await check({})).json()).toMatchObject({ data: { alerts: [] }, evaluated: {} });
+    expect(await (await check({ thresholds: null })).json()).toMatchObject({ data: { alerts: [] }, evaluated: {} });
     expect((await check({ thresholds: { maxSpeed: 'x' } })).status).toBe(400);
   });
 });

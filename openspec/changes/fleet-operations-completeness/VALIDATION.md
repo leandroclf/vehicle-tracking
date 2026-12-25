@@ -59,12 +59,14 @@ Os números das seções anteriores valem para o SHA `311180b` e não cobrem as 
 
 | Verificação | Resultado |
 |---|---|
-| Testes unitários de filtros, serviço de analytics e fila de preferências, em executor leve sem Docker | 17 aprovados |
+| Testes unitários de filtros, serviço de analytics e fila de preferências, em executor leve sem Docker | 19 aprovados |
 | Os testes do serviço contra o código anterior | 4 falhas, pelos motivos esperados |
 | Sintaxe dos arquivos alterados (esbuild) | sem erro |
 | Integração com PostgreSQL, com dados fictícios (`operations.integration.test.ts`) | **pendente**: escrita, não executada |
 | `tsc --noEmit`, `eslint`, Jest completo e `next build` | **pendente** |
 | Navegador | **pendente** |
+
+A revisão independente, somente de leitura, avaliou o SHA `4a25899` e pediu correção: um achado médio (falha em uma opção do mapa contaminava a seguinte) e seis baixos. Todos foram corrigidos, exceto o índice em `events.created_at`, que fica como questão em aberto no design.
 
 O build da imagem de teste foi interrompido após cerca de 9 minutos sem saída, com o host sobrecarregado (carga 61 e 93% do swap em uso). As consultas SQL novas ainda não rodaram em um banco real. A stack local continua com o código anterior.
 
