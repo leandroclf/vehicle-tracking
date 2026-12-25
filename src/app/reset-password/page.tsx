@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Container } from '@/components/ui/Container';
 import { Input } from '@/components/ui/Input';
+import { clearOfflineData } from '@/lib/offline-sync';
 
 export default function ResetPasswordPage() {
   const [resetToken, setResetToken] = useState<string | null>(null);
@@ -40,6 +41,7 @@ export default function ResetPasswordPage() {
       const data = (await response.json()) as { error?: string };
       if (!response.ok) throw new Error(data.error || 'Erro ao redefinir senha');
       localStorage.removeItem('auth_token');
+      await clearOfflineData();
       setDone(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro ao redefinir senha');
