@@ -28,15 +28,11 @@ export default function SettingsPage() {
   const saveMap = (changes: Partial<Settings['preferences']['map_settings']>) =>
     savePreferences((current) => ({ map_settings: { ...current.map_settings, ...changes } }));
 
-  const saveSidebar = (collapsed: boolean) => {
-    // Em telas pequenas o menu é sempre recolhido
-    const show = (next: boolean) => { if (!isMobile) setSidebarCollapsed(next); };
-    show(collapsed);
-    updatePreferences({ sidebar_collapsed: collapsed }).catch(() => {
-      show(!collapsed);
-      reportFailure();
-    });
-  };
+  const saveSidebar = (collapsed: boolean) =>
+    updatePreferences({ sidebar_collapsed: collapsed }).then(() => {
+      // Em telas pequenas o menu é sempre recolhido
+      if (!isMobile) setSidebarCollapsed(collapsed);
+    }, reportFailure);
 
   const handleInputChange = (e: ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     const { id, type } = e.target;
@@ -47,7 +43,7 @@ export default function SettingsPage() {
 
     if (category === 'notifications') void saveNotifications({ [setting]: value });
     else if (setting === 'map_settings') void saveMap({ [subSetting]: value });
-    else if (setting === 'sidebar_collapsed') saveSidebar(value === true);
+    else if (setting === 'sidebar_collapsed') void saveSidebar(value === true);
     else void savePreferences({ [setting]: value });
   };
 

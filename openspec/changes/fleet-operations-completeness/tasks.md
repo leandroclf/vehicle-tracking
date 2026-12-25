@@ -17,10 +17,10 @@
 - [x] 4.15 Limpeza do cache offline ao encerrar a sessão
 - [x] 4.16 Roteiro de formulários no navegador
 - [x] 4.17 Preferências preservadas ao recarregar e em gravações seguidas
-- [x] 4.18 Filtros de período e veículo aplicados no analytics; motorista e rota declarados como ignorados (código e testes unitários)
-- [x] 4.19 Verificação por limites restaurada em `checkAlerts` (código e testes unitários)
-- [x] 4.20 Alertas não lidos no painel de analytics
-- [x] 4.21 Falha de gravação desfaz somente a própria preferência; menu recolhido com efeito
-- [x] 4.22 Fechar e tipo de mapa no painel de customização; painel inicial sem espera artificial
+- [ ] 4.18 Filtros de período e veículo aplicados no analytics; motorista e rota declarados como ignorados (testes unitários aprovados com banco simulado; falta o banco real)
+- [ ] 4.19 Verificação por limites restaurada em `checkAlerts` (testes unitários aprovados com banco simulado; falta o banco real)
+- [ ] 4.20 Alertas não lidos no painel de analytics (seleção com teste unitário; tela escrita, sem verificação)
+- [ ] 4.21 Falha de gravação desfaz somente a própria preferência (com teste unitário); menu recolhido com efeito (escrito, sem verificação)
+- [ ] 4.22 Fechar e tipo de mapa no painel de customização; painel inicial sem espera artificial (escrito, sem verificação)
 - [ ] 4.23 Integração com PostgreSQL, tipos, lint, build e navegador para 4.18 a 4.22
 - [ ] 4.24 Definir o efeito dos demais controles da customização do mapa, hoje sem ação

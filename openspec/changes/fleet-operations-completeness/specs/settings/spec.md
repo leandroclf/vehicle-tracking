@@ -8,4 +8,4 @@ O sistema SHALL devolver as preferências gravadas, completando com o padrão ap
 - **THEN** somente a primeira é desfeita na tela e a segunda é gravada
 
 ### Requirement: Menu recolhido
-A opção de menu lateral recolhido SHALL ter efeito imediato no navegador em que foi escolhida.
+A opção de menu lateral recolhido SHALL ter efeito assim que for gravada, sem recarregar a página. Se a gravação falhar, o menu não muda.

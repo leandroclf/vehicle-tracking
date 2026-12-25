@@ -66,7 +66,7 @@ Os números das seções anteriores valem para o SHA `311180b` e não cobrem as 
 | `tsc --noEmit`, `eslint`, Jest completo e `next build` | **pendente** |
 | Navegador | **pendente** |
 
-A revisão independente, somente de leitura, avaliou o SHA `4a25899` e pediu correção: um achado médio (falha em uma opção do mapa contaminava a seguinte) e seis baixos. Todos foram corrigidos, exceto o índice em `events.created_at`, que fica como questão em aberto no design.
+A revisão independente, somente de leitura, avaliou o SHA `4a25899` e pediu correção: um achado médio (falha em uma opção do mapa contaminava a seguinte) e seis baixos. O índice em `events.created_at` ficou como questão em aberto no design e os demais foram corrigidos. A segunda leitura aprovou o SHA `924a6fa` e apontou um resíduo baixo na reversão do menu lateral, corrigido em seguida: o menu só muda depois da gravação. Essa última correção não passou por nova revisão. Os pareceres são estáticos.
 
 O build da imagem de teste foi interrompido após cerca de 9 minutos sem saída, com o host sobrecarregado (carga 61 e 93% do swap em uso). As consultas SQL novas ainda não rodaram em um banco real. A stack local continua com o código anterior.
 
