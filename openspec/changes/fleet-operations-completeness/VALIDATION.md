@@ -17,7 +17,7 @@ Na stack local: a 11ª tentativa de login com senha errada recebe 429 com o Redi
 
 ## Limitações conhecidas
 
-As preferências de idioma, unidade, página inicial, layout, menu recolhido e mapa são gravadas, mas nenhuma tela as aplica. As opções de notificação por e-mail, SMS e push também são apenas gravadas: não há envio. O tema é aplicado no navegador em que foi escolhido.
+As preferências de idioma, unidade, página inicial, layout e mapa são gravadas, mas nenhuma tela as aplica. As opções de notificação por e-mail, SMS e push também são apenas gravadas: não há envio. O tema é aplicado no navegador em que foi escolhido.
 
 Abrir o aplicativo sem rede encerra a sessão, porque o token não pode ser verificado.
 
@@ -51,7 +51,22 @@ A versão anterior deste documento dava como concluída a remoção de dados sim
 
 A revisão independente do SHA `7007cce`, por subagente de leitura, pediu correções: preferências de notificação que voltavam ao padrão, tela de configurações com dados parciais, gravações concorrentes e casos de borda em relatórios e veículos. Os pontos foram corrigidos com teste, exceto o encerramento da sessão sem rede, registrado como limitação. A segunda análise, sobre `311180b`, aprovou.
 
-Resíduo conhecido, de baixa severidade: se a gravação de uma preferência falhar, uma mudança feita logo em seguida também volta ao valor anterior na tela. A fila de gravação não tem teste no Jest; foi exercitada no navegador.
+O resíduo daquela etapa, em que a falha de uma gravação também desfazia a mudança seguinte, foi corrigido em 4.21.
+
+## Etapa de filtros e limites do analytics (2026-12-25)
+
+Os números das seções anteriores valem para o SHA `311180b` e não cobrem as tarefas 4.18 a 4.22.
+
+| Verificação | Resultado |
+|---|---|
+| Testes unitários de filtros, serviço de analytics e fila de preferências, em executor leve sem Docker | 17 aprovados |
+| Os testes do serviço contra o código anterior | 4 falhas, pelos motivos esperados |
+| Sintaxe dos arquivos alterados (esbuild) | sem erro |
+| Integração com PostgreSQL, com dados fictícios (`operations.integration.test.ts`) | **pendente**: escrita, não executada |
+| `tsc --noEmit`, `eslint`, Jest completo e `next build` | **pendente** |
+| Navegador | **pendente** |
+
+O build da imagem de teste foi interrompido após cerca de 9 minutos sem saída, com o host sobrecarregado (carga 61 e 93% do swap em uso). As consultas SQL novas ainda não rodaram em um banco real. A stack local continua com o código anterior.
 
 ## Não executado
 

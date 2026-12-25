@@ -1,6 +1,6 @@
 # Roadmap de evolução
 
-Data: 2026-12-24 · Base: `3f4f645` (último `origin/main` conhecido; o `git fetch` não pôde ser executado nesta sessão).
+Data: 2026-12-24 · Base: `3f4f645` (`origin/main` conferido em leitura com `git ls-remote` em 2026-12-25).
 
 Aprovação: pedido direto do responsável pelo produto em 2026-12-24 (planejar em specs e implementar até o deploy em Docker local).
 
@@ -37,6 +37,7 @@ Cada item exige uma decisão de produto, um contrato externo ou um equipamento. 
 - Seleção de seções na exportação de analytics: o arquivo traz sempre frota e segurança.
 - Agendamento de relatórios e relatórios de consumo, comportamento e eficiência: exigem processo agendado ou dado que os rastreadores não enviam hoje.
 - Efeito das preferências de idioma, unidade, layout e notificação: hoje são apenas gravadas.
+- Insights automáticos: a regra antiga dependia de função e tabela que não existem no schema.
 - Previsão do tempo, manutenção e combustível com dados reais: exigem fonte de dados.
 - Recepção UDP: nenhum dispositivo do cadastro atual depende dela.
 - Homologação com rastreador físico.
