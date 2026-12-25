@@ -49,7 +49,9 @@ A versão anterior deste documento dava como concluída a remoção de dados sim
 | Integração com PostgreSQL 16 | 2 suítes, 49 testes aprovados |
 | Chrome na stack local, com rastreador simulado: cadastro de veículo e motorista, filtros, histórico, alerta, relatórios em PDF e XLSX, configurações e limpeza ao sair | 24 verificações aprovadas |
 
-A revisão independente do SHA `7007cce`, por subagente de leitura, pediu correções: preferências de notificação que voltavam ao padrão, tela de configurações com dados parciais, gravações concorrentes e casos de borda em relatórios e veículos. Os pontos foram corrigidos com teste, exceto o encerramento da sessão sem rede, registrado como limitação.
+A revisão independente do SHA `7007cce`, por subagente de leitura, pediu correções: preferências de notificação que voltavam ao padrão, tela de configurações com dados parciais, gravações concorrentes e casos de borda em relatórios e veículos. Os pontos foram corrigidos com teste, exceto o encerramento da sessão sem rede, registrado como limitação. A segunda análise, sobre `311180b`, aprovou.
+
+Resíduo conhecido, de baixa severidade: se a gravação de uma preferência falhar, uma mudança feita logo em seguida também volta ao valor anterior na tela. A fila de gravação não tem teste no Jest; foi exercitada no navegador.
 
 ## Não executado
 
